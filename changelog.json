@@ -100,5 +100,16 @@
   "resolves": [
    "recogni[sz]e (my|your) face|knows? it'?s (me|you)|face recognition"
   ]
+ },
+ {
+  "v": "v58",
+  "new": [
+   "showing your hand gestures back on my screen",
+   "learning your face more reliably (sharper camera while learning, with a progress count)",
+   "a camera status line, and the camera button restarts the camera if it got stuck"
+  ],
+  "resolves": [
+   "gesture back|show(s)? (it|the gesture) back|camera button|save (my|your) face"
+  ]
  }
 ]
