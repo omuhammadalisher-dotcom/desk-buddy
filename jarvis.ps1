@@ -70,6 +70,10 @@ Add-Type -Namespace DB -Name Keys -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+[DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
+[DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+[DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr h, bool alt);
+[DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
 '@
 # Which coding apps are open (process names only, nothing else)
 function Activity {
@@ -104,6 +108,15 @@ function Tab-Do($what) {
     [void][DB.Keys]::SetForegroundWindow($h)
     Start-Sleep -Milliseconds 300
     if (-not (Front-Is $names)) { [void](New-Object -ComObject WScript.Shell).AppActivate($br.Id); Start-Sleep -Milliseconds 300 }
+    if (-not (Front-Is $names)) {
+      # borrow the current front window's input queue for a moment, which Windows allows to hand over the front
+      $fp = [uint32]0; $ft = [DB.Keys]::GetWindowThreadProcessId([DB.Keys]::GetForegroundWindow(), [ref]$fp); $me = [DB.Keys]::GetCurrentThreadId()
+      [void][DB.Keys]::AttachThreadInput($me, $ft, $true)
+      [void][DB.Keys]::BringWindowToTop($h); [void][DB.Keys]::SetForegroundWindow($h)
+      [void][DB.Keys]::AttachThreadInput($me, $ft, $false)
+      Start-Sleep -Milliseconds 300
+    }
+    if (-not (Front-Is $names)) { [DB.Keys]::SwitchToThisWindow($h, $true); Start-Sleep -Milliseconds 400 }
   }
   # only press keys if a browser is really in front, so nothing else gets closed by accident
   if (-not (Front-Is $names)) { return "couldn't bring $($br.ProcessName) to the front, so I didn't press anything" }
