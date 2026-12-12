@@ -108,9 +108,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v15</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v16</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v15</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v16</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -209,13 +209,19 @@ async function notion(action,args){
   if(j.error)throw new Error(j.error);
   return j;
 }
+let notionIndex=null,notionIndexAt=0;
+async function refreshNotionIndex(){
+  if(!S.nurl||Date.now()-notionIndexAt<6e5)return;
+  notionIndexAt=Date.now();
+  try{const j=await notion('search',{query:''});notionIndex=j.results.map(r=>r.title).filter(Boolean).slice(0,40);log('notion pages:',notionIndex.length)}catch(e){log('notion list failed:',e.message)}
+}
 function memPrompt(){
   const open=MEM.todos.filter(t=>!t.done).map(t=>'- '+t.t).join('\n')||'(empty)';
   const doneToday=MEM.todos.filter(t=>t.done&&Date.now()-t.at<864e5).map(t=>'- '+t.t).join('\n')||'(none)';
   const plan=MEM.plan&&MEM.plan.d===today()?MEM.plan.t:'(no plan yet today)';
   const notes=MEM.notes.slice(-12).map(n=>n.d+': '+n.t).join('\n')||'(none)';
   const facts=MEM.facts.map(f=>'- '+f).join('\n')||'(nothing yet)';
-  return `\n\nYou are also the user's second brain. What you know about them:\n${facts}\nToday's plan: ${plan}\nOpen to-dos:\n${open}\nDone in the last day:\n${doneToday}\nRecent journal notes:\n${notes}\n\nKeep this up to date with silent tags placed after your spoken words (never read tags aloud or mention them):\n[remember: short fact] for lasting things worth knowing (preferences, people, goals, routines, important dates). [forget: words from a fact] when they ask you to forget it or it is no longer true.\n[todo: task] to add a task, [done: words from a task] when they finish it.\n[plan: short summary] when you agree on today's plan.\n[note: one line] for notable things about their day.\n${S.nurl?`\nYou can use the user's Notion. To look something up, end your reply with [notion_search: words] or [notion_read: page title]; you will get the results and can then answer, so say only a short line like \"Let me check Notion\" first. Your plans, to-dos and journal notes are saved to their Notion Buddy page automatically. To save anything else there use [notion_save: text].`:''}\nUse their plan, to-dos and notes to actually help: suggest what to do next, check in on goals, keep them on track. Never invent facts about them.`;
+  return `\n\nYou are also the user's second brain. What you know about them:\n${facts}\nToday's plan: ${plan}\nOpen to-dos:\n${open}\nDone in the last day:\n${doneToday}\nRecent journal notes:\n${notes}\n\nKeep this up to date with silent tags placed after your spoken words (never read tags aloud or mention them):\n[remember: short fact] for lasting things worth knowing (preferences, people, goals, routines, important dates). [forget: words from a fact] when they ask you to forget it or it is no longer true.\n[todo: task] to add a task, [done: words from a task] when they finish it.\n[plan: short summary] when you agree on today's plan.\n[note: one line] for notable things about their day.\n${S.nurl?`\nYou can use the user's Notion. Pages you can open: ${notionIndex&&notionIndex.length?notionIndex.join(' | '):'(unknown, search to find them)'}. To look something up, end your reply with [notion_read: exact page title] (you may use several read tags at once) or [notion_search: words]; [notion_search: ] with nothing lists every page. For broad questions like what is in my Notion, read the most relevant pages straight away instead of only the Buddy page. You will get the results and then answer, so say only one short line like \"Let me check Notion\" first. Your plans, to-dos and journal notes are saved to their Notion Buddy page automatically. To save anything else there use [notion_save: text].`:''}\nUse their plan, to-dos and notes to actually help: suggest what to do next, check in on goals, keep them on track. Never invent facts about them.`;
 }
 const saveHist=()=>{hist=hist.slice(-30);try{localStorage.setItem('buddyChat',JSON.stringify(hist))}catch(e){}};
 
@@ -631,6 +637,7 @@ async function runTools(tools){
 async function handle(text){
   busy=true;const released=Promise.all([releasing,stopWake()]);wake();caption('"'+text+'"');t0Log=Date.now();log('heard:',text.slice(0,40));
   await released;await new Promise(r=>setTimeout(r,250));await audioReady();
+  refreshNotionIndex();
   const res=local(text);
   if(res){setMood(res[0]);await speak(res[1])}
   else{
@@ -638,11 +645,11 @@ async function handle(text){
     spBegin();let said=false;
     try{
       let tools=await ask(text,m=>{log('brain answered');setMood(m);look(0,0)},t=>{said=true;spAdd(t)});
-      for(let round=0;round<2&&tools&&tools.some(t=>t[0]!=='save');round++){
+      for(let round=0;round<3&&tools&&tools.some(t=>t[0]!=='save');round++){
         setMood('thinking');log('notion:',tools.map(t=>t[0]).join(','));
         const outs=await runTools(tools);
-        hist.push({role:'user',content:'(Automatic message with tool results, not said by the user)\n'+outs.join('\n\n')+'\nNow answer the user out loud using these results.'});
-        tools=await ask(null,m=>{setMood(m);look(0,0)},t=>{said=true;spAdd(t)});
+        hist.push({role:'user',content:'(Automatic message with tool results, not said by the user)\n'+outs.join('\n\n')+'\nNow answer the user out loud using these results. Do not say you will check again.'});
+        tools=await ask(null,m=>{setMood(m);look(0,0)},t=>{if(/^(ok(ay)?,? )?let me (check|look|see)/i.test(t))return;said=true;spAdd(t)});
       }
       if(tools&&tools.length&&tools.every(t=>t[0]==='save'))await runTools(tools);
     }catch(e){
@@ -735,6 +742,7 @@ $('#gate').addEventListener('click',()=>{
   if(S.v.startsWith('k:'))ttsWorker().postMessage({id:0,text:''});
   if(MEM.greeted!==today()&&S.key){MEM.greeted=today();saveMem();const h=new Date().getHours();
     setTimeout(()=>{if(!busy&&!listening){busy=true;stopWake();setMood('happy');speak(`${h<12?'Good morning':h<18?'Hi':'Good evening'}${S.name?', '+S.name:''}! Want to plan your day together?`).then(()=>{setMood('');busy=false;startWake()})}},1500)}
+  refreshNotionIndex();
   history.replaceState({base:1},'');history.pushState({face:1},'');
   $('#gate').remove();last=Date.now();setMood('happy',1400);beep(SND.wake);
   startWake();
