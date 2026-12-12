@@ -74,6 +74,8 @@ button{font:inherit;cursor:pointer}
 #dl{display:grid;gap:6px;font-size:14px}#dl[hidden]{display:none}
 #dlbar{height:10px;border-radius:5px;background:#333;overflow:hidden}#dlbar i{display:block;height:100%;width:0;background:var(--eye);transition:width .3s}
 #dbg{position:absolute;left:3vmin;right:3vmin;bottom:3vmin;margin:0;font:12px/1.35 monospace;color:#9fe;opacity:.85;white-space:pre-wrap;pointer-events:none}#dbg[hidden]{display:none}
+#ear{position:absolute;bottom:5vmin;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#333;transition:background .2s,box-shadow .2s}
+#ear.on{background:#3dff8a;box-shadow:0 0 12px #3dff8a}
 #dlbadge{position:absolute;top:5vmin;left:5vmin;font-size:clamp(13px,3.2vmin,18px);opacity:.75}
 .vlist button{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 14px;border-radius:12px;border:1px solid #444;background:#1b1b1b;color:#eee;text-align:left}
 .vlist button small{opacity:.6;display:block}
@@ -97,13 +99,14 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="say"></div>
   <div id="timer"></div>
   <div id="dlbadge"></div>
+  <div id="ear" title="Listening"></div>
   <pre id="dbg" hidden></pre>
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v10</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v11</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v10</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v11</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -352,7 +355,7 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const WAKE=/\b(?:(?:hey|hi|ok|okay|yo|hello)\s+)?(buddy|buddie|body|bodie|bodhi|birdie|buddha|bunny)\b/i;
 let rec,wakeRec;
 function stopWake(){
-  const r=wakeRec;wakeRec=null;
+  const r=wakeRec;wakeRec=null;ear(false);
   if(!r)return Promise.resolve();
   return new Promise(res=>{r.onend=()=>res();r.onresult=null;try{r.abort()}catch(e){res()}setTimeout(res,700)});
 }
@@ -363,55 +366,68 @@ function listen(quiet){
   stopTalking();
   listening=true;setMood('listening');if(!quiet)beep(SND.listen);caption(quiet?'...':'Listening...');
   rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;rec.maxAlternatives=1;
+  rec.onaudiostart=()=>ear(true);
   let final='',heard=false;
   rec.onresult=e=>{let t='';heard=true;for(const r of e.results){t+=r[0].transcript;if(r.isFinal)final=t}caption(t)};
   rec.onerror=e=>{if(e.error==='not-allowed'){S.wake=false;save();apply();speak('I need microphone permission. Tap allow when Chrome asks.')}};
   rec.onend=()=>{
-    listening=false;setMood('');
+    ear(false);listening=false;setMood('');
     if(final.trim())handle(final.replace(WAKE,'').trim()||'hello');
     else{$('#say').classList.remove('on');startWake()}
   };
   try{rec.start()}catch(e){listening=false;setMood('');startWake()}
 }
-/* always-listening: in "chat" mode anything you say gets an answer; in "wake" mode only after "buddy" */
-let wakeFails=0;
+/* always-listening: in "chat" mode anything you say gets an answer; in "wake" mode only after "buddy".
+   On Android one short session per sentence is far more reliable than one long "continuous" session. */
+const ANDROID=/Android/i.test(navigator.userAgent);
+const FILLER=/^(um+|uh+|hm+|mm+|ah+|oh+|er+|huh|the|a|and|so)$/i;
+let wakeFails=0,releasing=Promise.resolve();
+function ear(on){$('#ear').classList.toggle('on',on)}
 function startWake(){
   if(!S.wake||!SR||listening||busy||document.hidden)return;
-  stopWake();
+  if(wakeRec)return;
   const r=new SR();wakeRec=r;
-  r.lang=navigator.language||'en-US';r.continuous=true;r.interimResults=true;
-  let armed=false,started=Date.now();
+  r.lang=navigator.language||'en-US';r.continuous=!ANDROID;r.interimResults=true;r.maxAlternatives=1;
+  let armed=false,started=Date.now(),done=false;
   const needWake=()=>S.mode==='wake'||asleepByUser;
+  r.onaudiostart=()=>{ear(true)};
   r.onresult=e=>{
+    if(done)return;
     wakeFails=0;
     for(let i=e.resultIndex;i<e.results.length;i++){
       const res=e.results[i],t=res[0].transcript.trim(),m=t.match(WAKE);
+      if(!t)continue;
       if(needWake()){
         if(!m)continue;
         if(!armed){armed=true;asleepByUser=false;wake();setMood('wow');look(0,0);beep(SND.listen)}
         const rest=t.slice(m.index+m[0].length).replace(/^[\s,.!?]+/,'');
         if(rest)caption(rest);
-        if(res.isFinal){stopWake();setMood('');if(rest.split(/\s+/).length>=2)handle(rest);else listen(true);return}
+        if(res.isFinal){done=true;log('heard (wake):',t.slice(0,40));releasing=stopWake();setMood('');if(rest.split(/\s+/).length>=2)handle(rest);else releasing.then(()=>listen(true));return}
       }else{
-        const words=t.split(/\s+/).filter(Boolean).length;
-        if(!res.isFinal){if(words>=2){if(!armed){armed=true;wake();setMood('listening')}caption(t)}continue}
-        const conf=res[0].confidence;
-        /* ignore single words, mumbles and low-confidence background noise */
-        if(words<2||(conf>0&&conf<.45)){armed=false;setMood('');$('#say').classList.remove('on');continue}
-        stopWake();setMood('');handle(t.replace(WAKE,'').trim()||t);return;
+        if(!armed){armed=true;wake();setMood('listening')}
+        caption(t);
+        if(!res.isFinal)continue;
+        const words=t.split(/\s+/).filter(Boolean);
+        if(words.length===1&&FILLER.test(words[0])){log('ignored:',t);armed=false;setMood('');$('#say').classList.remove('on');continue}
+        done=true;releasing=stopWake();setMood('');handle(t.replace(WAKE,'').trim()||t);return;
       }
     }
   };
-  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){S.wake=false;save();apply()}};
+  r.onerror=e=>{
+    if(e.error!=='no-speech'&&e.error!=='aborted')log('mic error:',e.error);
+    if(e.error==='not-allowed'||e.error==='service-not-allowed'){S.wake=false;save();apply()}
+  };
   r.onend=()=>{
+    ear(false);
     if(wakeRec!==r)return;
     wakeRec=null;
+    if(done)return;
     if(armed&&needWake()&&!listening&&!busy){setMood('');listen(true);return}
-    if(armed&&mood==='listening')setMood('');
-    if(Date.now()-started<1500)wakeFails++;else wakeFails=0;
-    setTimeout(startWake,wakeFails>5?5000:200);
+    if(armed&&mood==='listening'){setMood('');$('#say').classList.remove('on')}
+    if(Date.now()-started<1000)wakeFails++;else wakeFails=0;
+    setTimeout(startWake,wakeFails>8?1500:wakeFails>3?600:120);
   };
-  try{r.start()}catch(e){setTimeout(startWake,1000)}
+  try{r.start()}catch(e){wakeRec=null;log('mic start failed');setTimeout(startWake,800)}
 }
 
 /* ---------- brain ---------- */
@@ -525,7 +541,7 @@ It is ${d.toLocaleString()} for the user.`;
   hist.push({role:'assistant',content:full.trim()||'[happy] Okay!'});saveHist();
 }
 async function handle(text){
-  busy=true;const released=stopWake();wake();caption('"'+text+'"');t0Log=Date.now();log('heard:',text.slice(0,40));
+  busy=true;const released=Promise.all([releasing,stopWake()]);wake();caption('"'+text+'"');t0Log=Date.now();log('heard:',text.slice(0,40));
   await released;await new Promise(r=>setTimeout(r,250));await audioReady();
   const res=local(text);
   if(res){setMood(res[0]);await speak(res[1])}
