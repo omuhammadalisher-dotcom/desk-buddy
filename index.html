@@ -109,7 +109,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <h3>Voice: tap one to hear it, the last one you tap is used</h3>
   <div class="vlist" id="vlist"></div>
   <div class="row"><button id="bSqueak">Extra cute (higher pitch)</button></div>
-  <p>The first 4 are natural AI voices that run free on your phone. The first time you tap one it downloads about 90 MB once, so use Wi-Fi.</p>
+  <p>The first 4 are natural AI voices that run free on your phone. Picking one downloads its brain (about 90 MB, once), so use Wi-Fi. Natural voices take a few seconds to start talking.</p>
   <h3>Brain</h3>
   <select id="prov">
     <option value="gemini">Google Gemini (free)</option>
@@ -474,7 +474,17 @@ $('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
 $('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
 $('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else stopWake()};
 $('#bFull').onclick=goFull;
-$('#vlist').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.v=b.dataset.v;save();renderVoices();speak("Hi! I'm your desk buddy. Do you like my voice?")});
+let sampleEl;
+$('#vlist').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  S.v=b.dataset.v;save();renderVoices();stopTalking();if(sampleEl)sampleEl.pause();
+  if(S.v.startsWith('k:')){
+    /* play a ready-made sample right away, and start downloading the voice model in the background */
+    sampleEl=new Audio('samples/'+S.v.slice(5)+'.mp3');sampleEl.play().catch(()=>{});
+    B.classList.add('talking');sampleEl.onended=()=>B.classList.remove('talking');
+    if(ac)ttsWorker().postMessage({id:0,text:''});
+  }else speak("Hi! I'm your desk buddy. Do you like my voice?");
+});
 $('#bSqueak').onclick=()=>{S.squeak=!S.squeak;save();apply();speak('How about now?')};
 $('#key').onchange=e=>{S.key=e.target.value.trim();if(/^AIza/.test(S.key))S.prov='gemini';else if(/^gsk_/.test(S.key))S.prov='groq';save();apply();if(S.key)speak('Yay, I have a brain now! Tap me and ask me anything.')};
 $('#prov').onchange=e=>{S.prov=e.target.value;save()};
