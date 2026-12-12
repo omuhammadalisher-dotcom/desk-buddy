@@ -132,9 +132,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v29</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v30</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v29</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v30</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -163,6 +163,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <option value="auto">Same as my phone</option>
   </select>
   <label>Live brain <select id="brain"><option value="fast">Fastest replies</option><option value="smart">Smartest (a bit slower)</option></select></label>
+  <p id="livestat"></p>
   <p id="lat"></p>
   <label>Wait for me to finish talking <select id="patience"><option value="quick">Quick</option><option value="normal">Normal (I pause a bit)</option><option value="patient">Patient (I pause a lot)</option></select></label>
   <h3>Brain</h3>
@@ -192,7 +193,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v29';
+const VER='v30';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
@@ -772,7 +773,7 @@ async function startLive(firstText,modelIdx){
   wake();setMood('listening');ear(true);
   await releasing;await stopWake();await audioReady();
   try{
-    if(!me.stream)me.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+    if(!me.stream)me.stream=await Promise.race([navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('mic took too long')),9000))]);
   }catch(e){log('live mic failed',e.message);lv=null;ear(false);liveDownUntil=Date.now()+6e5;setMood('sad',2000);speak("I can't use the microphone for live talk.");return}
   if(lv!==me){me.stream.getTracks().forEach(t=>t.stop());return}
   const order=[...new Set([localStorage.getItem(liveKey()),...(S.brain==='smart'?LIVE_SMART:LIVE_FAST)].filter(Boolean))];
@@ -781,10 +782,17 @@ async function startLive(firstText,modelIdx){
 }
 function openLiveSocket(me,order){
   const model=order[me.tryIdx];me.model=model;
-  if(!model){log('live: no model worked');stopLive();liveDownUntil=Date.now()+15*60e3;setMood('sad',2500);speak("My live voice isn't working right now, so I'll use my normal voice.");return}
-  log('live: trying',model);
+  if(!model){
+    const quota=/quota|exhaust|429|limit|billing/i.test(me.lastWhy||'');
+    log('live: no model worked',me.lastWhy||'');
+    const q=me.queue.filter(t=>!/^\(Automatic/.test(t));
+    stopLive();liveStat('not working, using normal voice for now. Reason: '+(me.lastWhy||'no reply'));liveDownUntil=Date.now()+(quota?60:10)*60e3;setMood('sad',2500);
+    speak(quota?"I've used up my free live talking for now, so I'll use my normal voice for a while.":"My live voice isn't working right now, so I'll use my normal voice.").then(()=>{if(q.length)handle(q.join(' '))});
+    return}
+  log('live: trying',model);liveStat('connecting to '+model.replace('gemini-',''));
   const ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(S.key));
   me.ws=ws;
+  clearTimeout(me.setupT);me.setupT=setTimeout(()=>{if(lv===me&&!me.ready&&me.ws===ws){me.lastWhy='no answer from Google';log('live: setup timed out',model);ws.onclose=null;try{ws.close()}catch(e){}me.tryIdx=order.length;openLiveSocket(me,order)}},8000);
   ws.onopen=()=>ws.send(JSON.stringify({setup:{
     model:'models/'+model,
     generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:S.v.slice(2)}}}},
@@ -808,6 +816,7 @@ function openLiveSocket(me,order){
     if(lv!==me||me.ws!==ws)return;
     const why=(e.reason||'').slice(0,90);
     if(!me.ready){
+      clearTimeout(me.setupT);me.lastWhy=why||('code '+e.code);
       log('live: setup failed',e.code,why);
       if(/api key|API_KEY|permission/i.test(why)){stopLive();liveDownUntil=Date.now()+15*60e3;speak('My API key looks wrong. Check it in settings.');return}
       if(liveHandle&&/session|handle|resum/i.test(why)){liveHandle=null;openLiveSocket(me,order);return}
@@ -816,14 +825,14 @@ function openLiveSocket(me,order){
       me.tryIdx++;me.noSearch=false;openLiveSocket(me,order);return;
     }
     if(me.reconnect||e.code===1011||e.code===1006){log('live: reconnecting',e.code,why);me.ready=false;me.reconnect=false;stopMicNode(me);openLiveSocket(me,order);return}
-    log('live: closed',e.code,why);
+    log('live: closed',e.code,why);liveStat('closed: '+(why||e.code));
     if(/quota|exhaust|limit|429/i.test(why)){liveDownUntil=Date.now()+30*60e3;stopLive();speak("I've used up my live talking for now, so I'll use my normal voice for a while.");return}
     stopLive();
   };
   ws.onerror=()=>{};
 }
 async function onLiveReady(me){
-  me.ready=true;localStorage.setItem(liveKey(),me.model);log('live: ready',me.model);
+  me.ready=true;clearTimeout(me.setupT);liveStat('connected ('+me.model.replace('gemini-','')+')');localStorage.setItem(liveKey(),me.model);log('live: ready',me.model);
   try{
     me.ctx=me.ctx||new AudioContext({sampleRate:16000});
     if(!me.workletOk){await me.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([MIC_WORKLET],{type:'text/javascript'})));me.workletOk=true}
@@ -842,6 +851,7 @@ async function onLiveReady(me){
   me.activity=Date.now();
 }
 let lastLat=0;
+function liveStat(t){const el=$('#livestat');if(el)el.textContent='Live talk: '+t}
 function liveText(t){if(lv)lv.userAt=Date.now();if(!/^\(Automatic/.test(t))lv.heard+=t+' ';liveSend({realtimeInput:{text:t}})}
 function liveSend(o){try{lv&&lv.ws&&lv.ws.readyState===1&&lv.ws.send(JSON.stringify(o))}catch(e){}}
 let liveTurnStart=0;
@@ -926,7 +936,7 @@ function stopLive(){
   try{me.stream&&me.stream.getTracks().forEach(t=>t.stop())}catch(e){}
   try{me.ctx&&me.ctx.close()}catch(e){}
   ear(false);if(mood==='listening')setMood('');youHide();
-  log('live: closed (quiet)');
+  log('live: closed (quiet)');liveStat('resting, wakes when you talk');
   setTimeout(startWake,400);
 }
 /* close the live session after a quiet minute to save the free quota; the phone listener wakes it again */
