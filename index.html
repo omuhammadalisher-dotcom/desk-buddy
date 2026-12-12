@@ -215,9 +215,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v54</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v55</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v54</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v55</small></h2>
   <h3>Lila's look</h3>
   <div class="row" id="look"></div>
   <div class="row"><button id="bLash">Lila eyes (little lashes)</button><button id="bChirp">Signature chirp</button></div>
@@ -297,7 +297,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v54';
+const VER='v55';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -383,8 +383,9 @@ const WX={0:'clear',1:'mostly clear',2:'partly cloudy',3:'cloudy',45:'foggy',48:
 async function weather(){
   if(wx&&Date.now()-wxAt<18e5)return wx;
   try{
-    if(!S.geo&&S.city){
-      const g=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name='+encodeURIComponent(S.city))).json();
+    const city=S.city||(Intl.DateTimeFormat().resolvedOptions().timeZone.split('/')[1]||'').replace(/_/g,' ');
+    if(!S.geo&&city){
+      const g=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name='+encodeURIComponent(city))).json();
       const r=g.results&&g.results[0];if(r){S.geo={lat:r.latitude,lon:r.longitude,name:r.name};save()}
     }
     if(!S.geo)return null;
@@ -417,9 +418,9 @@ async function briefing(){
   setMood('');busy=false;last=Date.now();setTimeout(startWake,350);
 }
 /* ---------- eyes that see you: on-device face tracking ---------- */
-let vis=null,eyesOn=false,faceDet=null,camStream=null,eyesT=null,faceSeen=false,lastFace=0,absentSince=Date.now();
+let eyesErr='',vis=null,eyesOn=false,faceDet=null,camStream=null,eyesT=null,faceSeen=false,lastFace=0,absentSince=Date.now();
 async function startEyes(){
-  if(eyesOn)return;eyesOn=true;
+  if(eyesOn)return;eyesOn=true;eyesErr='';
   try{
     camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:S.gestures?480:320},height:{ideal:S.gestures?360:240},frameRate:{ideal:saver()?5:10}},audio:false});
     const v=$('#cam');v.srcObject=camStream;await v.play();
@@ -431,7 +432,7 @@ async function startEyes(){
     }
     log('eyes on');if(S.gestures)loadGestures();
     const loop=()=>{if(!eyesOn)return;eyesTick(v);gestMaybe(v);const gone=Date.now()-(lastFace||Date.now());eyesT=setTimeout(loop,saver()?(faceSeen?900:2000):faceSeen?220:gone>3e5?2000:650)};loop();
-  }catch(e){log('camera failed:',e.message);eyesOn=false;S.eyes=false;save();apply();caption("I couldn't open the camera.",2500)}
+  }catch(e){log('camera failed:',e.message);eyesErr=e.name+': '+e.message;eyesOn=false;S.eyes=false;save();apply();caption("I couldn't open the camera.",2500)}
 }
 /* hand gestures: Google's MediaPipe gesture model runs ON THE PHONE (nothing is sent anywhere), only while your face is in view */
 let gStat={state:'off',deleg:'',err:'',frames:0,errs:0,hands:0,lastHand:0,last:'',lastAt:0},gestRec=null,gestLoading=false,gHist=[],gHold={n:'',t:0},gLast={},gAt=0;
@@ -1659,7 +1660,7 @@ $('#rJour').onchange=e=>{if(hm(e.target.value)!=null)rhSet('jTime',e.target.valu
 $('#rQf').onchange=e=>{if(hm(e.target.value)!=null)rhSet('qFrom',e.target.value)};$('#rQt').onchange=e=>{if(hm(e.target.value)!=null)rhSet('qTo',e.target.value)};
 $('#tBrk').onclick=()=>{closeSet();setTimeout(()=>nudge('break'),600)};$('#tWater').onclick=()=>{closeSet();setTimeout(()=>nudge('water'),600)};$('#tJour').onclick=()=>{closeSet();setTimeout(()=>nudge('journal'),600)};
 function renderGest(){const el=$('#gstat');if(!el)return;const ago=t=>t?Math.round((Date.now()-t)/1000)+'s ago':'never';
-  el.textContent=!S.gestures?'Gestures are off.':`Gestures: ${gStat.state}${gStat.deleg?' ('+gStat.deleg+')':''}${gStat.err?' · error: '+gStat.err.slice(0,60):''} · checks: ${gStat.frames} · hand last seen: ${ago(gStat.lastHand)} · last gesture: ${gStat.last||'none'} ${gStat.last?ago(gStat.lastAt):''}${!faceSeen?' · (I only look for hands while I can see your face)':''}`}
+  el.textContent=!S.gestures?'Gestures are off.':!S.eyes||!eyesOn?`Gestures can't run because the camera eyes are off${eyesErr?' (camera error: '+eyesErr.slice(0,80)+')':''}${asleepByUser?' while I sleep':''}. Turn on "Eyes that see you".`:`Gestures: ${gStat.state}${gStat.deleg?' ('+gStat.deleg+')':''}${gStat.err?' · error: '+gStat.err.slice(0,60):''} · checks: ${gStat.frames} · hand last seen: ${ago(gStat.lastHand)} · last gesture: ${gStat.last||'none'} ${gStat.last?ago(gStat.lastAt):''}${!faceSeen?' · (I only look for hands while I can see your face)':''}`}
 setInterval(()=>{if($('#set').classList.contains('open')){renderRhythm();renderGest()}},2000);
 $('#focusApps').onchange=e=>{S.focusApps=e.target.value.trim()||FOCUS_DEF;save();e.target.value=S.focusApps};
 $('#jcode').onchange=e=>{S.jcode=e.target.value.trim().toUpperCase();save();$('#jtest').click()};
@@ -1681,8 +1682,8 @@ $('#bMode').onclick=()=>{S.mode=S.mode==='wake'?'chat':'wake';save();apply();sta
 $('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else stopWake()};
 $('#bFull').onclick=goFull;
 $('#city').onchange=e=>{S.city=e.target.value.trim();S.geo=null;wx=null;save();weather().then(w=>caption(w?w.split('. Today')[0]:"I couldn't find that city.",3000))};
-$('#bGest').onclick=()=>{S.gestures=!S.gestures;save();apply();if(S.gestures&&!S.eyes){S.eyes=true;save();apply();startEyes()}else if(S.gestures)loadGestures()};
-$('#bEyes').onclick=()=>{S.eyes=!S.eyes;save();apply();if(S.eyes)startEyes();else stopEyes()};
+$('#bGest').onclick=async()=>{S.gestures=!S.gestures;save();apply();if(S.gestures){if(!S.eyes){S.eyes=true;save();apply()}await startEyes();loadGestures()}renderGest()};
+$('#bEyes').onclick=async()=>{S.eyes=!S.eyes;save();apply();if(S.eyes)await startEyes();else stopEyes();renderGest()};
 $('#nurl').onchange=e=>{S.nurl=e.target.value.trim();save()};
 $('#ncopy').onclick=async()=>{try{await navigator.clipboard.writeText(S.nsec);$('#ncopy').textContent='Copied!'}catch(e){$('#nsec').select()}setTimeout(()=>$('#ncopy').textContent='Copy secret',1500)};
 $('#ntest').onclick=async()=>{$('#nstat').textContent='Checking...';try{const j=await notion('ping',{});$('#nstat').textContent=`Connected as ${j.bot}. Buddy page: ${j.buddyPage||'not set'}.`;speak("Yay, I'm connected to your Notion!")}catch(e){$('#nstat').textContent='Not working: '+e.message}};
