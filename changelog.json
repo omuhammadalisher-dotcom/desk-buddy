@@ -111,5 +111,15 @@
   "resolves": [
    "gesture back|show(s)? (it|the gesture) back|camera button|save (my|your) face"
   ]
+ },
+ {
+  "v": "v59",
+  "new": [
+   "fixed the camera crash (\"dbg is not a function\") that stopped gestures and face learning",
+   "learning your face now turns the camera on by itself and also works during live video"
+  ],
+  "resolves": [
+   "remember my face|saving (my|your) face|live video"
+  ]
  }
 ]
