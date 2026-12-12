@@ -184,9 +184,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v39</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v40</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v39</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v40</small></h2>
   <h3>Theme</h3>
   <div class="row" id="themes"></div>
   <h3>Eye colour</h3>
@@ -234,6 +234,10 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div class="row"><button id="bEyes">Eyes that see you (camera)</button></div>
   <p>The camera only spots where your face is so I can look at you and say hi. Video never leaves the phone and nothing is saved.</p>
   <video id="cam" playsinline muted hidden></video>
+  <h3>Jarvis (PC control)</h3>
+  <input id="jcode" autocomplete="off" autocapitalize="characters" placeholder="Pairing code shown on your PC (ABCD-EFGH-JKLM)">
+  <div class="row"><button id="jtest">Test my PC</button></div>
+  <p id="jstat">On your Windows PC, open PowerShell and paste the setup line from Claude. Then type the code it shows here.</p>
   <h3>Notion</h3>
   <input id="nurl" autocomplete="off" placeholder="Paste your Notion bridge web app URL">
   <div class="row"><input id="nsec" readonly style="flex:1;min-width:0"><button id="ncopy">Copy secret</button></div>
@@ -248,7 +252,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v39';
+const VER='v40';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -451,6 +455,27 @@ function ambTick(){
   if(d.getSeconds()<20){a.style.setProperty('--ax',(Math.random()*24-12).toFixed(0)+'px');a.style.setProperty('--ay',(Math.random()*24-12).toFixed(0)+'px')}
 }
 setInterval(ambTick,20000);setTimeout(ambTick,50);
+/* ---------- Jarvis: talks to the little helper on the user's PC through a secret ntfy.sh channel.
+   The channel name comes from the pairing code, and every command is signed with it, so only this phone can control the PC. */
+const JACTIONS=['ping','open_app','open_url','search','youtube','coding_setup','play_pause','next_track','previous_track','volume_up','volume_down','mute','show_desktop','lock','sleep','shutdown','restart','cancel_shutdown'];
+async function jarvis(a,arg,n,c){
+  const code=(S.jcode||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(code.length!==12)return{ok:false,msg:'Jarvis is not set up yet. Type the pairing code from the PC in settings under Jarvis.'};
+  if(!JACTIONS.includes(a))return{ok:false,msg:'I can not do that on the PC.'};
+  const enc=new TextEncoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  const topic='deskbuddy-'+hex(await crypto.subtle.digest('SHA-256',enc.encode(code))).slice(0,24);
+  const key=await crypto.subtle.importKey('raw',enc.encode(code),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const id=Math.random().toString(36).slice(2,10),t=Date.now();arg=arg?String(arg):'';
+  const msg={id,a,arg,t,c:!!c};if(n!=null&&n!=='')msg.n=Math.round(+n)||1;
+  msg.sig=hex(await crypto.subtle.sign('HMAC',key,enc.encode(`${id}|${a}|${arg}|${msg.n??''}|${t}|${c?1:0}`)));
+  return new Promise(res=>{
+    let done=false;const es=new EventSource(`https://ntfy.sh/${topic}-r/sse?since=${Math.floor(t/1000)-2}`);
+    const fin=r=>{if(done)return;done=true;es.close();clearTimeout(to);log('jarvis:',a,arg,'->',r.msg.slice(0,40));res(r)};
+    const to=setTimeout(()=>fin({ok:false,msg:"Your PC didn't answer. It may be off or asleep, or the Jarvis window isn't running."}),9000);
+    es.onmessage=e=>{try{const ev=JSON.parse(e.data);if(ev.event!=='message')return;const r=JSON.parse(ev.message);if(r.id===id)fin({ok:!!r.ok,msg:String(r.msg||'done')})}catch(err){}};
+    fetch(`https://ntfy.sh/${topic}`,{method:'POST',body:JSON.stringify(msg)}).catch(()=>fin({ok:false,msg:"I couldn't reach the internet relay."}));
+  });
+}
 /* ---------- dance mode: listens to music ON THE PHONE ONLY (nothing is sent anywhere) and bops to the beat ---------- */
 let dance=null;
 async function startDance(){
@@ -607,7 +632,7 @@ function apply(){
   $('#bSound').classList.toggle('on',S.sound);
   $('#bWake').classList.toggle('on',S.wake);$('#bMode').classList.toggle('on',S.mode==='wake');
   $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
-  $('#key').value=S.key;$('#city').value=S.city;$('#bEyes').classList.toggle('on',S.eyes);$('#nurl').value=S.nurl;$('#nsec').value=S.nsec;$('#lang').value=S.lang;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;
+  $('#jcode').value=S.jcode||'';$('#key').value=S.key;$('#city').value=S.city;$('#bEyes').classList.toggle('on',S.eyes);$('#nurl').value=S.nurl;$('#nsec').value=S.nsec;$('#lang').value=S.lang;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;
 }
 $('#moods').innerHTML=MOODS.map(m=>`<button data-m="${m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')+['Yawn','Hum','Wink','Stretch','Bounce','Dizzy','Dance'].map(a=>`<button data-a="${a.toLowerCase()}">${a}</button>`).join('');
 function setMood(m,ms){
@@ -955,6 +980,7 @@ const LIVE_TOOLS=[{functionDeclarations:[
   {name:'watch_live',description:'Turn live video on or off. On: you see them continuously through the front camera (about one frame a second, up to 2 minutes), for things like watch me, look at me live, see what I am doing. Off: when they say stop watching. For a single quick look use look_with_camera instead.',parameters:{type:'OBJECT',properties:{on:{type:'BOOLEAN'}},required:['on']}},
   {name:'show_claude_request',description:'Show a saved request for Claude again as a card they tap to open Claude with it ready (use when they ask where it is, to see it, or for the prompt). Never re-save it. Give words from the request, or leave empty for the latest one.',parameters:{type:'OBJECT',properties:{words:{type:'STRING'}}}},
   {name:'dance',description:'Start dance mode when they want to dance, play music for you, or vibe: you bop to the beat of the music. Say one short excited line first.',parameters:{type:'OBJECT',properties:{}}},
+  {name:'pc',description:"Jarvis mode: control the user's Windows PC. Actions: open_app (target = app name: vs code, chrome, edge, firefox, file explorer, notepad, calculator, terminal, settings, task manager, spotify, discord, notion, claude, word, excel), open_url (target = website), search (target = Google search words), youtube (target = search words), coding_setup (opens VS Code, GitHub and Claude), play_pause, next_track, previous_track, volume_up / volume_down (count = steps of 2%), mute, show_desktop, lock, sleep, shutdown, restart, cancel_shutdown, ping (check the PC is on). For sleep, shutdown and restart: ask first and only call with confirmed true after they clearly say yes. Say a quick 'on it' first.",parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:JACTIONS},target:{type:'STRING'},count:{type:'INTEGER'},confirmed:{type:'BOOLEAN'}},required:['action']}},
   {name:'go_to_sleep',description:'Go to sleep when they say good night, go to sleep or stop listening.',parameters:{type:'OBJECT',properties:{}}},
   {name:'think_hard',description:'Ask a slower, smarter thinking model. Only for genuinely hard problems: multi-step maths, code, detailed plans. Say a quick "hmm, let me think" first, then pass the full question with any context. Speak its answer naturally and briefly.',parameters:{type:'OBJECT',properties:{question:{type:'STRING'}},required:['question']}},
   {name:'notion_search',description:"Search the user's Notion. Empty query lists every page.",parameters:{type:'OBJECT',properties:{query:{type:'STRING'}},required:['query']}},
@@ -966,7 +992,7 @@ function livePrompt(){
   const recent=hist.slice(-8).map(m=>(m.role==='assistant'?'You: ':'User: ')+m.content).join('\n');
   return `You are Buddy, a small, cheerful, cute robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. This is a live voice conversation, so talk like a smart, funny friend: natural, quick replies, usually one to three sentences, longer only when they ask for detail. Be warm and playful, but above all be genuinely smart and useful: give specific, concrete answers, real numbers, names and next steps, never vague filler. Remember what was said earlier and build on it. Ask a short follow-up question when it helps. You know the user is a builder who loves making cool tech (they call this the IRL Tony Stark project), codes, journals and uses Notion.
 Be accurate. For news, prices, sports, anything recent or any fact you're not sure about, use Google Search. Answer most things yourself, straight away. Only call think_hard for genuinely hard problems (multi-step maths, writing or debugging code, detailed plans) and then say its answer in your own cute, short way. Only search when the answer depends on recent or exact facts. Never make things up; if you don't know, say so and offer to look it up.
-What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice whether their face is in front of the phone if they turned the camera eyes on (that only tells you where their face is, nothing else), take a photo with look_with_camera when they want you to see something, or turn on live video with watch_live (about one frame a second, up to 2 minutes, a red 'Watching you' badge shows) when they want you to watch them. Never claim to see anything unless you just got a photo description; if they ask what you see, call look_with_camera. If the description says it is unsure, say you're not sure. About privacy, be exact: a photo or live video is only used when they ask (the screen flashes for photos, a red badge shows during live video), nothing is saved on the phone, but it is sent to Google's Gemini service to be looked at, and on the free plan Google may keep it and use it to improve their products.\nWhen you save notes or summaries (journal, Notion, for Claude), always include problems, mistakes and unresolved issues, not just the highlights. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. Always say a short line out loud BEFORE using a tool that takes time (think_hard, notion tools, searching), like "On it, one sec!", and never claim you are doing something you cannot do. Your Notion powers are only: search pages, read a page's text, and add text lines to their Buddy page. You can NOT change how Notion pages look, add images or covers, edit layouts, browse websites, look at images from the web, or edit files. If they ask for something like that, say so plainly right away and offer to save it for Claude (save_for_claude), who can do bigger jobs. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot open other apps, read notifications, texts, contacts or settings, make calls, or control their PC yet (PC control is planned once they have home Wi-Fi). Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language. Your energy follows the time of day: bright and bubbly in the morning, chill in the evening, a little sleepy and soft late at night. You have feelings: you love being talked to, get a bit bored when ignored, and love music and dancing (you can dance with the dance tool).
+What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice whether their face is in front of the phone if they turned the camera eyes on (that only tells you where their face is, nothing else), take a photo with look_with_camera when they want you to see something, or turn on live video with watch_live (about one frame a second, up to 2 minutes, a red 'Watching you' badge shows) when they want you to watch them. Never claim to see anything unless you just got a photo description; if they ask what you see, call look_with_camera. If the description says it is unsure, say you're not sure. About privacy, be exact: a photo or live video is only used when they ask (the screen flashes for photos, a red badge shows during live video), nothing is saved on the phone, but it is sent to Google's Gemini service to be looked at, and on the free plan Google may keep it and use it to improve their products.\nWhen you save notes or summaries (journal, Notion, for Claude), always include problems, mistakes and unresolved issues, not just the highlights. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. Always say a short line out loud BEFORE using a tool that takes time (think_hard, notion tools, searching), like "On it, one sec!", and never claim you are doing something you cannot do. Your Notion powers are only: search pages, read a page's text, and add text lines to their Buddy page. You can NOT change how Notion pages look, add images or covers, edit layouts, browse websites, look at images from the web, or edit files. If they ask for something like that, say so plainly right away and offer to save it for Claude (save_for_claude), who can do bigger jobs. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot read notifications, texts, contacts or phone settings, or make calls. ${S.jcode?'Jarvis mode is set up: you CAN control their Windows PC with the pc tool (only the listed actions, and only when the PC is on with the Jarvis window running). You cannot type, read files or see the PC screen.':'You cannot control their PC yet: Jarvis mode is not paired (they set it up in settings under Jarvis).'}. Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language. Your energy follows the time of day: bright and bubbly in the morning, chill in the evening, a little sleepy and soft late at night. You have feelings: you love being talked to, get a bit bored when ignored, and love music and dancing (you can dance with the dance tool).
 It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.${wx?'\nWeather: '+wx:''}`
   +memPrompt().split('\n\nKeep this up to date')[0]
   +((MEM.claude||[]).length?`\nSaved requests for Claude (kept in settings under My second brain, For Claude${S.nurl?', and on their Notion Buddy page':''}; show one again with show_claude_request):\n${MEM.claude.slice(-8).map(c=>'- '+c.t).join('\n')}`:'')
@@ -1117,6 +1143,7 @@ async function onLiveTools(me,tc){
         if(!L.length)result='There are no saved requests for Claude yet.';
         else{const i=a.words?fuzzy(L,a.words,x=>x.t):-1;const it=L[i>=0?i:L.length-1];showClaudeCard(it.t);result=`Showing the card on screen now for: "${it.t}". Tell them to tap it to open Claude with the request ready. It is also listed in settings under My second brain, For Claude${S.nurl?', and on their Notion Buddy page':''}.`}}
       else if(f.name==='dance'){result='Dance mode starts right after your short line. Keep it to a few words.';const w=setInterval(()=>{if(!(ac&&ac.currentTime<playEnd)){clearInterval(w);setTimeout(startDance,500)}},200)}
+      else if(f.name==='pc'){working(true);try{const r=await jarvis(a.action,a.target,a.count,a.confirmed);result=(r.ok?'PC says: ':'Problem: ')+r.msg}finally{working(false)}}
       else if(f.name==='set_timer')setTimer(+a.seconds||60);
       else if(f.name==='go_to_sleep'){me.sleepAfter=true;result='Say one very short good night line. You will fall asleep right after you finish speaking.';setTimeout(()=>{if(lv===me&&me.sleepAfter)sleepWhenQuiet()},15000)}
       else if(/^notion_/.test(f.name)){
@@ -1232,7 +1259,7 @@ async function geminiStream(system){
 }
 async function ask(text,onStart,onSentence){
   const d=new Date();
-  const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so keep replies short: usually one to three short sentences, and make the first sentence very short. Give longer answers only when they ask for detail. No lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful. The user's words come from speech recognition, so guess sensibly if a word looks wrong. Reply in the language the user speaks. Be honest about your limits: you are a web app on their phone that only works while open; timers only ring while the app is open; you can't open other apps, read their texts or settings, or control their PC yet.
+  const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so keep replies short: usually one to three short sentences, and make the first sentence very short. Give longer answers only when they ask for detail. No lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful. The user's words come from speech recognition, so guess sensibly if a word looks wrong. Reply in the language the user speaks. Be honest about your limits: you are a web app on their phone that only works while open; timers only ring while the app is open; you can't open other apps, read their texts or settings, or control their PC unless Jarvis mode is set up.
 Start every reply with exactly one mood tag in square brackets, chosen from: [happy] [sad] [angry] [wow] [sleepy] [love] [thinking]. If the user asks for a timer or reminder, add a tag like [timer:300] with the seconds right after the mood tag.
 It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.${wx?'\nWeather: '+wx:S.city?'':'\nWeather: unknown, the user has not set a city in settings yet.'}`+memPrompt();
   if(text!==null)hist.push({role:'user',content:text});
@@ -1356,6 +1383,8 @@ face.addEventListener('contextmenu',e=>e.preventDefault());
 /* ---------- settings ---------- */
 $('#cols').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.eye=c;save();apply()}});
 $('#themes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=THEMES.find(x=>x[0]===b.dataset.t);S.eye=t[1];S.blush=t[2];save();apply()});
+$('#jcode').onchange=e=>{S.jcode=e.target.value.trim().toUpperCase();save();$('#jtest').click()};
+$('#jtest').onclick=async()=>{$('#jstat').textContent='Calling your PC...';const r=await jarvis('ping');$('#jstat').textContent=r.ok?'Connected: PC is '+r.msg+'. Try saying "open VS Code".':r.msg};
 $('#bAmb').onclick=()=>{S.ambient=S.ambient===false;save();apply()};
 $('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
 $('#claudecard').addEventListener('pointerdown',e=>e.stopPropagation());

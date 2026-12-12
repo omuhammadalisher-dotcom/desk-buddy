@@ -21,3 +21,10 @@ Notion doesn't allow web pages to call it directly, so the buddy talks to a tiny
    - `BUDDY_SECRET`: the secret shown in the buddy's settings (tap Copy secret)
 5. Deploy > New deployment > type **Web app**. Execute as: **Me**. Who has access: **Anyone**. Deploy, allow access, and copy the web app URL.
 6. In the buddy's settings, paste the URL under Notion and tap **Test Notion**.
+
+## Jarvis mode (control your Windows PC)
+1. On the PC, open PowerShell (Start menu, type PowerShell, Enter) and paste:
+   `irm https://raw.githubusercontent.com/omuhammadalisher-dotcom/desk-buddy/main/jarvis.ps1 | iex`
+2. A window shows a 12-letter pairing code. Type it into the buddy: settings > Jarvis (PC control) > Test my PC.
+3. Say "open VS Code", "start my coding setup", "next song", "volume up", "lock my PC".
+Only a fixed list of actions can run, commands are signed with your code, and sleep/shutdown/restart need a yes first. It starts by itself with Windows. Commands travel through ntfy.sh on a secret channel made from your code.
