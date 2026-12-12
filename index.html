@@ -132,9 +132,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v30</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v31</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v30</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v31</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -193,7 +193,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v30';
+const VER='v31';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
@@ -776,7 +776,8 @@ async function startLive(firstText,modelIdx){
     if(!me.stream)me.stream=await Promise.race([navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('mic took too long')),9000))]);
   }catch(e){log('live mic failed',e.message);lv=null;ear(false);liveDownUntil=Date.now()+6e5;setMood('sad',2000);speak("I can't use the microphone for live talk.");return}
   if(lv!==me){me.stream.getTracks().forEach(t=>t.stop());return}
-  const order=[...new Set([localStorage.getItem(liveKey()),...(S.brain==='smart'?LIVE_SMART:LIVE_FAST)].filter(Boolean))];
+  const fresh=Date.now()-(+localStorage.getItem(liveKey()+'_t')||0)<20*60e3;
+  const order=[...new Set([fresh?localStorage.getItem(liveKey()):null,...(S.brain==='smart'?LIVE_SMART:LIVE_FAST)].filter(Boolean))];
   me.tryIdx=modelIdx||0;
   openLiveSocket(me,order);
 }
@@ -795,7 +796,7 @@ function openLiveSocket(me,order){
   clearTimeout(me.setupT);me.setupT=setTimeout(()=>{if(lv===me&&!me.ready&&me.ws===ws){me.lastWhy='no answer from Google';log('live: setup timed out',model);ws.onclose=null;try{ws.close()}catch(e){}me.tryIdx=order.length;openLiveSocket(me,order)}},8000);
   ws.onopen=()=>ws.send(JSON.stringify({setup:{
     model:'models/'+model,
-    generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:S.v.slice(2)}}}},
+    generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:S.v.slice(2)}}},...(/native-audio/.test(model)&&!me.noThink?{thinkingConfig:{thinkingBudget:0}}:{})},
     systemInstruction:{parts:[{text:livePrompt()}]},
     tools:me.noSearch?LIVE_TOOLS:[...LIVE_TOOLS,{googleSearch:{}}],
     realtimeInputConfig:{automaticActivityDetection:{startOfSpeechSensitivity:'START_SENSITIVITY_HIGH',endOfSpeechSensitivity:'END_SENSITIVITY_HIGH',prefixPaddingMs:40,silenceDurationMs:{quick:350,normal:550,patient:900}[S.patience]||550},activityHandling:S.barge?'START_OF_ACTIVITY_INTERRUPTS':'NO_INTERRUPTION'},
@@ -820,9 +821,10 @@ function openLiveSocket(me,order){
       log('live: setup failed',e.code,why);
       if(/api key|API_KEY|permission/i.test(why)){stopLive();liveDownUntil=Date.now()+15*60e3;speak('My API key looks wrong. Check it in settings.');return}
       if(liveHandle&&/session|handle|resum/i.test(why)){liveHandle=null;openLiveSocket(me,order);return}
-      if(!me.noSearch&&/search|tool|grounding/i.test(why)){me.noSearch=true;openLiveSocket(me,order);return}
+      if(!me.noThink&&/native-audio/.test(model)){me.noThink=true;openLiveSocket(me,order);return}
+      if(!me.noSearch&&!/quota|exhaust|429|API_KEY|not found/i.test(why)){me.noSearch=true;openLiveSocket(me,order);return}
       if(localStorage.getItem(liveKey())===model)localStorage.removeItem(liveKey());
-      me.tryIdx++;me.noSearch=false;openLiveSocket(me,order);return;
+      me.tryIdx++;me.noSearch=false;me.noThink=false;openLiveSocket(me,order);return;
     }
     if(me.reconnect||e.code===1011||e.code===1006){log('live: reconnecting',e.code,why);me.ready=false;me.reconnect=false;stopMicNode(me);openLiveSocket(me,order);return}
     log('live: closed',e.code,why);liveStat('closed: '+(why||e.code));
@@ -832,7 +834,7 @@ function openLiveSocket(me,order){
   ws.onerror=()=>{};
 }
 async function onLiveReady(me){
-  me.ready=true;clearTimeout(me.setupT);liveStat('connected ('+me.model.replace('gemini-','')+')');localStorage.setItem(liveKey(),me.model);log('live: ready',me.model);
+  me.ready=true;clearTimeout(me.setupT);liveStat('connected ('+me.model.replace('gemini-','')+')');localStorage.setItem(liveKey(),me.model);localStorage.setItem(liveKey()+'_t',Date.now());log('live: ready',me.model,me.noSearch?'(no search)':'',/native-audio/.test(me.model)&&!me.noThink?'(no thinking)':'');
   try{
     me.ctx=me.ctx||new AudioContext({sampleRate:16000});
     if(!me.workletOk){await me.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([MIC_WORKLET],{type:'text/javascript'})));me.workletOk=true}
@@ -869,7 +871,7 @@ function onLiveContent(me,c){
     const rate=+((d.mimeType.match(/rate=(\d+)/)||[])[1]||24000);
     const buf=ac.createBuffer(1,n,rate);buf.copyToChannel(f,0);
     const src=ac.createBufferSource();src.buffer=buf;const pr=S.squeak?1.08:1;src.playbackRate.value=pr;src.connect(ac.destination);
-    if(ac.currentTime>=playEnd){liveTurnStart=Date.now();if(me.userAt){const ms=Date.now()-me.userAt;me.userAt=0;lastLat=ms;log(`live: answered ${(ms/1000).toFixed(1)}s after you (${me.model})`);const el=$('#lat');if(el)el.textContent=`Last answer came ${(ms/1000).toFixed(1)}s after you stopped talking (${me.model.replace('gemini-','')}).`}if(mood==='listening'||mood==='thinking')setMood('')}
+    if(ac.currentTime>=playEnd){liveTurnStart=Date.now();if(me.userAt){const ms=Date.now()-me.userAt;me.userAt=0;lastLat=ms;log(`live: answered ${(ms/1000).toFixed(1)}s after you (${me.model})`);const el=$('#lat');if(el)el.textContent=`Last answer came ${(ms/1000).toFixed(1)}s after you stopped talking (${me.model.replace('gemini-','')}${me.toolUsed?', it used: '+me.toolUsed:''}).`;me.toolUsed=''}if(mood==='listening'||mood==='thinking')setMood('')}
     const t=Math.max(playEnd,ac.currentTime+.06);src.start(t);playEnd=t+buf.duration/pr;
     liveSrcs.add(src);src.onended=()=>liveSrcs.delete(src);
   }
@@ -882,6 +884,7 @@ function onLiveContent(me,c){
   }
 }
 async function onLiveTools(me,tc){
+  me.toolUsed=(tc.functionCalls||[]).map(f=>f.name).join(', ');
   const out=[];
   for(const f of tc.functionCalls||[]){
     const a=f.args||{};let result='done';
