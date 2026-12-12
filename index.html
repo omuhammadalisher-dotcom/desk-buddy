@@ -104,9 +104,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v11</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v12</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v11</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v12</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -122,6 +122,14 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="dl" hidden><div id="dlt">Getting voice ready...</div><div id="dlbar"><i></i></div></div>
   <div class="row"><button id="bSqueak">Extra cute (higher pitch)</button></div>
   <p>The first 4 are natural AI voices that run free on your phone. All 4 share one voice download (about 90 MB, only once, so use Wi-Fi). After that, switching voices is instant. Natural voices take a few seconds to start talking.</p>
+  <h3>I speak</h3>
+  <select id="lang">
+    <option value="en-US">English (US)</option>
+    <option value="en-GB">English (UK)</option>
+    <option value="en-IN">English (India)</option>
+    <option value="ja-JP">Japanese</option>
+    <option value="auto">Same as my phone</option>
+  </select>
   <h3>Brain</h3>
   <select id="prov">
     <option value="gemini">Google Gemini (free)</option>
@@ -141,10 +149,11 @@ const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
 const ALL=[...MOODS,'listening'];
-let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat'};
+let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat',lang:'en-US'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('buddy2')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('buddy2',JSON.stringify(S))}catch(e){}};
 if((S.ver||0)<4){S.wake=true;S.mode='chat';S.ver=4;save()}
+if(S.ver<5){S.lang='en-US';S.ver=5;save()}
 let hist=[];try{hist=JSON.parse(localStorage.getItem('buddyChat')||'[]')}catch(e){}
 const saveHist=()=>{hist=hist.slice(-20);try{localStorage.setItem('buddyChat',JSON.stringify(hist))}catch(e){}};
 
@@ -160,7 +169,7 @@ function apply(){
   $('#bSound').classList.toggle('on',S.sound);
   $('#bWake').classList.toggle('on',S.wake);$('#bMode').classList.toggle('on',S.mode==='wake');
   $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
-  $('#key').value=S.key;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;
+  $('#key').value=S.key;$('#lang').value=S.lang;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;
 }
 $('#moods').innerHTML=MOODS.map(m=>`<button data-m="${m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('');
 function setMood(m,ms){
@@ -237,7 +246,9 @@ function renderVoices(){
 }
 function pickVoice(){
   const v=synth.getVoices();
-  return v.find(x=>/en.US/i.test(x.lang)&&/google/i.test(x.name))||v.find(x=>/en.US/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang));
+  const L=recLang().replace('_','-'),P=L.slice(0,2);
+  const same=x=>x.lang.replace('_','-').toLowerCase()===L.toLowerCase();
+  return v.find(x=>same(x)&&/google/i.test(x.name))||v.find(same)||v.find(x=>x.lang.toLowerCase().startsWith(P));
 }
 /* Kokoro natural voice, generated in a worker and played through Web Audio */
 let sampleEl;
@@ -365,7 +376,7 @@ function listen(quiet){
   stopWake();
   stopTalking();
   listening=true;setMood('listening');if(!quiet)beep(SND.listen);caption(quiet?'...':'Listening...');
-  rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;rec.maxAlternatives=1;
+  rec=new SR();rec.lang=recLang();rec.interimResults=true;rec.maxAlternatives=1;
   rec.onaudiostart=()=>ear(true);
   let final='',heard=false;
   rec.onresult=e=>{let t='';heard=true;for(const r of e.results){t+=r[0].transcript;if(r.isFinal)final=t}caption(t)};
@@ -379,6 +390,7 @@ function listen(quiet){
 }
 /* always-listening: in "chat" mode anything you say gets an answer; in "wake" mode only after "buddy".
    On Android one short session per sentence is far more reliable than one long "continuous" session. */
+function recLang(){return S.lang==='auto'?(navigator.language||'en-US'):S.lang}
 const ANDROID=/Android/i.test(navigator.userAgent);
 const FILLER=/^(um+|uh+|hm+|mm+|ah+|oh+|er+|huh|the|a|and|so)$/i;
 let wakeFails=0,releasing=Promise.resolve();
@@ -387,7 +399,7 @@ function startWake(){
   if(!S.wake||!SR||listening||busy||document.hidden)return;
   if(wakeRec)return;
   const r=new SR();wakeRec=r;
-  r.lang=navigator.language||'en-US';r.continuous=!ANDROID;r.interimResults=true;r.maxAlternatives=1;
+  r.lang=recLang();r.continuous=!ANDROID;r.interimResults=true;r.maxAlternatives=1;
   let armed=false,started=Date.now(),done=false;
   const needWake=()=>S.mode==='wake'||asleepByUser;
   r.onaudiostart=()=>{ear(true)};
@@ -494,7 +506,7 @@ async function geminiStream(system){
 }
 async function ask(text,onStart,onSentence){
   const d=new Date();
-  const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so keep replies short: usually one or two short sentences, and make the first sentence very short. No lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful. The user's words come from speech recognition, so guess sensibly if a word looks wrong.
+  const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so keep replies short: usually one or two short sentences, and make the first sentence very short. No lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful. The user's words come from speech recognition, so guess sensibly if a word looks wrong. Reply in the language the user speaks.
 Start every reply with exactly one mood tag in square brackets, chosen from: [happy] [sad] [angry] [wow] [sleepy] [love] [thinking]. If the user asks for a timer or reminder, add a tag like [timer:300] with the seconds right after the mood tag.
 It is ${d.toLocaleString()} for the user.`;
   hist.push({role:'user',content:text});
@@ -593,6 +605,7 @@ $('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
 $('#bMode').onclick=()=>{S.mode=S.mode==='wake'?'chat':'wake';save();apply();startWake()};
 $('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else stopWake()};
 $('#bFull').onclick=goFull;
+$('#lang').onchange=e=>{S.lang=e.target.value;save();stopWake();setTimeout(startWake,300)};
 $('#bDbg').onclick=()=>{const d=$('#dbg');d.hidden=!d.hidden;$('#bDbg').classList.toggle('on',!d.hidden);d.textContent=LOG.join('\n')};
 $('#vlist').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
