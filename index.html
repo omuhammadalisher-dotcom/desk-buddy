@@ -128,9 +128,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v25</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v26</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v25</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v26</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -157,6 +157,8 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <option value="ja-JP">Japanese</option>
     <option value="auto">Same as my phone</option>
   </select>
+  <label>Live brain <select id="brain"><option value="fast">Fastest replies</option><option value="smart">Smartest (a bit slower)</option></select></label>
+  <p id="lat"></p>
   <label>Wait for me to finish talking <select id="patience"><option value="quick">Quick</option><option value="normal">Normal (I pause a bit)</option><option value="patient">Patient (I pause a lot)</option></select></label>
   <h3>Brain</h3>
   <select id="prov">
@@ -185,12 +187,12 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v25';
+const VER='v26';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
 const ALL=[...MOODS,'listening'];
-let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat',barge:true,lang:'en-US',nurl:'',nsec:'',city:'',geo:null,eyes:false,words:false,patience:'normal'};
+let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat',barge:true,lang:'en-US',nurl:'',nsec:'',city:'',geo:null,eyes:false,words:false,patience:'normal',brain:'fast'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('buddy2')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('buddy2',JSON.stringify(S))}catch(e){}};
 if((S.ver||0)<4){S.wake=true;S.mode='chat';S.ver=4;save()}
@@ -369,7 +371,7 @@ let mood='',moodT,last=Date.now(),asleep=false,ac,busy=false,listening=false;
 function apply(){
   document.documentElement.style.setProperty('--eye',S.eye);
   B.classList.toggle('noclock',!S.clock);
-  $('#bClock').classList.toggle('on',S.clock);$('#bWords').classList.toggle('on',S.words);$('#bBarge').classList.toggle('on',S.barge);$('#bSleepEar').classList.toggle('on',!!S.sleepEar);document.body.classList.toggle('nowords',!S.words);$('#patience').value=S.patience;
+  $('#bClock').classList.toggle('on',S.clock);$('#bWords').classList.toggle('on',S.words);$('#bBarge').classList.toggle('on',S.barge);$('#bSleepEar').classList.toggle('on',!!S.sleepEar);document.body.classList.toggle('nowords',!S.words);$('#patience').value=S.patience;$('#brain').value=S.brain||'fast';
   $('#bSound').classList.toggle('on',S.sound);
   $('#bWake').classList.toggle('on',S.wake);$('#bMode').classList.toggle('on',S.mode==='wake');
   $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
@@ -678,7 +680,9 @@ function startWake(){
    While you're chatting, the mic streams straight to Gemini, which hears you, decides when you've finished,
    and answers in its own voice right away. You can talk over it. After a quiet minute the session closes and
    the cheap phone listener takes over again, so the free quota lasts. */
-const LIVE_MODELS=['gemini-4-live','gemini-3.8-live','gemini-3.1-flash-live-preview','gemini-2.5-flash-native-audio-latest','gemini-2.5-flash-native-audio-preview-12-2025'];
+const LIVE_FAST=['gemini-3.1-flash-live-preview','gemini-2.5-flash-native-audio-latest','gemini-2.5-flash-native-audio-preview-12-2025','gemini-3.8-live','gemini-4-live'];
+const LIVE_SMART=['gemini-4-live','gemini-3.8-live','gemini-3.1-flash-live-preview','gemini-2.5-flash-native-audio-latest','gemini-2.5-flash-native-audio-preview-12-2025'];
+const liveKey=()=>'liveOk_'+(S.brain||'fast');
 let lv=null,liveDownUntil=0,liveHandle=null;
 const isLive=()=>S.v.startsWith('g:')&&S.prov==='gemini'&&!!S.key&&Date.now()>liveDownUntil&&!!window.WebSocket;
 const LIVE_TOOLS=[{functionDeclarations:[
@@ -692,7 +696,7 @@ const LIVE_TOOLS=[{functionDeclarations:[
   {name:'set_timer',description:'Start a countdown timer or reminder.',parameters:{type:'OBJECT',properties:{seconds:{type:'INTEGER'}},required:['seconds']}},
   {name:'phone_reminder',description:'For reminders that must work even when this app is closed or later than a few minutes: shows a card they tap once to add it to Google Calendar, which notifies them. Give minutes_from_now or an ISO local time in at.',parameters:{type:'OBJECT',properties:{what:{type:'STRING'},minutes_from_now:{type:'INTEGER'},at:{type:'STRING'}},required:['what']}},
   {name:'go_to_sleep',description:'Go to sleep when they say good night, go to sleep or stop listening.',parameters:{type:'OBJECT',properties:{}}},
-  {name:'think_hard',description:'Ask a smarter thinking model that can also search the web. Use it for anything that needs real reasoning, accuracy or detail: maths, coding, planning, advice, explanations, comparisons, facts you are not sure about. Say a quick "hmm, let me think" first, then pass the full question with any context. Speak its answer naturally and briefly.',parameters:{type:'OBJECT',properties:{question:{type:'STRING'}},required:['question']}},
+  {name:'think_hard',description:'Ask a slower, smarter thinking model. Only for genuinely hard problems: multi-step maths, code, detailed plans. Say a quick "hmm, let me think" first, then pass the full question with any context. Speak its answer naturally and briefly.',parameters:{type:'OBJECT',properties:{question:{type:'STRING'}},required:['question']}},
   {name:'notion_search',description:"Search the user's Notion. Empty query lists every page.",parameters:{type:'OBJECT',properties:{query:{type:'STRING'}},required:['query']}},
   {name:'notion_read',description:'Read a Notion page by its exact title.',parameters:{type:'OBJECT',properties:{title:{type:'STRING'}},required:['title']}},
   {name:'notion_save',description:'Save text to their Notion Buddy page.',parameters:{type:'OBJECT',properties:{text:{type:'STRING'}},required:['text']}}
@@ -701,7 +705,7 @@ function livePrompt(){
   const d=new Date();
   const recent=hist.slice(-8).map(m=>(m.role==='assistant'?'You: ':'User: ')+m.content).join('\n');
   return `You are Buddy, a small, cheerful, cute robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. This is a live voice conversation, so talk like a smart, funny friend: natural, quick replies, usually one to three sentences, longer only when they ask for detail. Be warm and playful, but above all be genuinely smart and useful: give specific, concrete answers, real numbers, names and next steps, never vague filler. Remember what was said earlier and build on it. Ask a short follow-up question when it helps. You know the user is a builder who loves making cool tech (they call this the IRL Tony Stark project), codes, journals and uses Notion.
-Be accurate. For news, prices, sports, anything recent or any fact you're not sure about, use Google Search. For anything that needs real reasoning (maths, code, plans, advice, explanations, comparisons), call think_hard and then say its answer in your own cute, short way. Never make things up; if you don't know, say so and offer to look it up.
+Be accurate. For news, prices, sports, anything recent or any fact you're not sure about, use Google Search. Answer most things yourself, straight away. Only call think_hard for genuinely hard problems (multi-step maths, writing or debugging code, detailed plans) and then say its answer in your own cute, short way. Only search when the answer depends on recent or exact facts. Never make things up; if you don't know, say so and offer to look it up.
 What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice their face with the camera if they turned that on. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. Always say a short line out loud BEFORE using a tool that takes time (think_hard, notion tools, searching), like "On it, one sec!", and never claim you are doing something you cannot do. Your Notion powers are only: search pages, read a page's text, and add text lines to their Buddy page. You can NOT change how Notion pages look, add images or covers, edit layouts, browse websites, look at images from the web, or edit files. If they ask for something like that, say so plainly right away and offer to save it for Claude (save_for_claude), who can do bigger jobs. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot open other apps, read notifications, texts, contacts or settings, make calls, or control their PC yet (PC control is planned once they have home Wi-Fi). Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language.
 It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.${wx?'\nWeather: '+wx:''}`
   +memPrompt().split('\n\nKeep this up to date')[0]
@@ -722,7 +726,7 @@ async function startLive(firstText,modelIdx){
     if(!me.stream)me.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
   }catch(e){log('live mic failed',e.message);lv=null;ear(false);liveDownUntil=Date.now()+6e5;setMood('sad',2000);speak("I can't use the microphone for live talk.");return}
   if(lv!==me){me.stream.getTracks().forEach(t=>t.stop());return}
-  const order=[...new Set([localStorage.getItem('liveOk'),...LIVE_MODELS].filter(Boolean))];
+  const order=[...new Set([localStorage.getItem(liveKey()),...(S.brain==='smart'?LIVE_SMART:LIVE_FAST)].filter(Boolean))];
   me.tryIdx=modelIdx||0;
   openLiveSocket(me,order);
 }
@@ -759,7 +763,7 @@ function openLiveSocket(me,order){
       if(/api key|API_KEY|permission/i.test(why)){stopLive();liveDownUntil=Date.now()+15*60e3;speak('My API key looks wrong. Check it in settings.');return}
       if(liveHandle&&/session|handle|resum/i.test(why)){liveHandle=null;openLiveSocket(me,order);return}
       if(!me.noSearch&&/search|tool|grounding/i.test(why)){me.noSearch=true;openLiveSocket(me,order);return}
-      if(localStorage.getItem('liveOk')===model)localStorage.removeItem('liveOk');
+      if(localStorage.getItem(liveKey())===model)localStorage.removeItem(liveKey());
       me.tryIdx++;me.noSearch=false;openLiveSocket(me,order);return;
     }
     if(me.reconnect||e.code===1011||e.code===1006){log('live: reconnecting',e.code,why);me.ready=false;me.reconnect=false;stopMicNode(me);openLiveSocket(me,order);return}
@@ -770,7 +774,7 @@ function openLiveSocket(me,order){
   ws.onerror=()=>{};
 }
 async function onLiveReady(me){
-  me.ready=true;localStorage.setItem('liveOk',me.model);log('live: ready',me.model);
+  me.ready=true;localStorage.setItem(liveKey(),me.model);log('live: ready',me.model);
   try{
     me.ctx=me.ctx||new AudioContext({sampleRate:16000});
     if(!me.workletOk){await me.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([MIC_WORKLET],{type:'text/javascript'})));me.workletOk=true}
@@ -788,13 +792,14 @@ async function onLiveReady(me){
   for(const t of me.queue.splice(0))liveText(t);
   me.activity=Date.now();
 }
-function liveText(t){if(!/^\(Automatic/.test(t))lv.heard+=t+' ';liveSend({realtimeInput:{text:t}})}
+let lastLat=0;
+function liveText(t){if(lv)lv.userAt=Date.now();if(!/^\(Automatic/.test(t))lv.heard+=t+' ';liveSend({realtimeInput:{text:t}})}
 function liveSend(o){try{lv&&lv.ws&&lv.ws.readyState===1&&lv.ws.send(JSON.stringify(o))}catch(e){}}
 let liveTurnStart=0;
 function onLiveContent(me,c){
   me.activity=Date.now();last=Date.now();
   if(c.interrupted){stopTalking();log('live: you interrupted')}
-  if(c.inputTranscription&&c.inputTranscription.text){me.heard+=c.inputTranscription.text;youSay(me.heard.trim());if(mood!=='listening'&&!(ac&&ac.currentTime<playEnd))setMood('listening')}
+  if(c.inputTranscription&&c.inputTranscription.text){me.userAt=Date.now();me.heard+=c.inputTranscription.text;youSay(me.heard.trim());if(mood!=='listening'&&!(ac&&ac.currentTime<playEnd))setMood('listening')}
   if(c.outputTranscription&&c.outputTranscription.text){me.said+=c.outputTranscription.text}
   const parts=(c.modelTurn&&c.modelTurn.parts)||[];
   for(const p of parts){
@@ -805,7 +810,7 @@ function onLiveContent(me,c){
     const rate=+((d.mimeType.match(/rate=(\d+)/)||[])[1]||24000);
     const buf=ac.createBuffer(1,n,rate);buf.copyToChannel(f,0);
     const src=ac.createBufferSource();src.buffer=buf;const pr=S.squeak?1.08:1;src.playbackRate.value=pr;src.connect(ac.destination);
-    if(ac.currentTime>=playEnd){liveTurnStart=Date.now();if(mood==='listening'||mood==='thinking')setMood('')}
+    if(ac.currentTime>=playEnd){liveTurnStart=Date.now();if(me.userAt){const ms=Date.now()-me.userAt;me.userAt=0;lastLat=ms;log(`live: answered ${(ms/1000).toFixed(1)}s after you (${me.model})`);const el=$('#lat');if(el)el.textContent=`Last answer came ${(ms/1000).toFixed(1)}s after you stopped talking (${me.model.replace('gemini-','')}).`}if(mood==='listening'||mood==='thinking')setMood('')}
     const t=Math.max(playEnd,ac.currentTime+.06);src.start(t);playEnd=t+buf.duration/pr;
     liveSrcs.add(src);src.onended=()=>liveSrcs.delete(src);
   }
@@ -1072,7 +1077,8 @@ $('#claudecard').onclick=e=>{e.stopPropagation();const c=$('#claudecard');window
 $('#bSleepEar').onclick=()=>{S.sleepEar=!S.sleepEar;save();apply()};
 $('#bBarge').onclick=()=>{S.barge=!S.barge;save();apply()};
 $('#bWords').onclick=()=>{S.words=!S.words;save();apply()};
-$('#patience').onchange=e=>{S.patience=e.target.value;save()};
+$('#patience').onchange=e=>{S.patience=e.target.value;save();stopLive()};
+$('#brain').onchange=e=>{S.brain=e.target.value;save();stopLive()};
 $('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
 $('#bMode').onclick=()=>{S.mode=S.mode==='wake'?'chat':'wake';save();apply();startWake()};
 $('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else stopWake()};
