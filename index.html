@@ -232,7 +232,8 @@ function pickVoice(){
   return v.find(x=>/en.US/i.test(x.lang)&&/google/i.test(x.name))||v.find(x=>/en.US/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang));
 }
 /* Kokoro natural voice, generated in a worker and played through Web Audio */
-let ttsW,ttsId=0,playEnd=0;const ttsJobs={};const liveSrcs=new Set();
+let sampleEl;
+let ttsW,ttsId=0,playEnd=0,ttsReady=false,phoneTalking=false,beepUntil=0;const ttsJobs={};const liveSrcs=new Set();
 function ttsWorker(){
   if(ttsW)return ttsW;
   ttsW=new Worker('tts-worker.js',{type:'module'});
@@ -240,7 +241,7 @@ function ttsWorker(){
     const m=e.data,j=ttsJobs[m.id];
     if(m.type==='progress'){dlShow(`Downloading voice: ${m.pct}%`,m.pct);return}
     if(m.type==='loading'){dlShow('Getting voice ready...',0);return}
-    if(m.type==='ready'){dlShow('Voice ready!',100);setTimeout(()=>{$('#dl').hidden=true;$('#dlbadge').textContent=''},2500);return}
+    if(m.type==='ready'){const was=ttsReady;ttsReady=true;if(was)return;dlShow('Voice ready!',100);setTimeout(()=>{$('#dl').hidden=true;$('#dlbadge').textContent=''},2500);return}
     if(!j)return;
     if(m.type==='chunk'){
       const buf=ac.createBuffer(1,m.audio.length,m.sr);buf.copyToChannel(m.audio,0);
@@ -248,13 +249,13 @@ function ttsWorker(){
       src.connect(ac.destination);
       const t=Math.max(playEnd,ac.currentTime+.03);src.start(t);playEnd=t+buf.duration/j.rate;
       liveSrcs.add(src);src.onended=()=>liveSrcs.delete(src);
-      B.classList.add('talking');
+      if(!j.shown){j.shown=true;const me=sp;setTimeout(()=>{if(me&&!me.dead)showLine(me,j.text)},Math.max(0,(t-ac.currentTime)*1000))}
     }else if(m.type==='done'){
       delete ttsJobs[m.id];
       setTimeout(j.res,Math.max(0,(playEnd-ac.currentTime)*1000)+60);
     }else if(m.type==='error'){delete ttsJobs[m.id];j.rej(new Error(m.error))}
   };
-  ttsW.onerror=()=>{for(const k in ttsJobs){ttsJobs[k].rej(new Error('worker'));delete ttsJobs[k]}ttsW=null};
+  ttsW.onerror=()=>{for(const k in ttsJobs){ttsJobs[k].rej(new Error('worker'));delete ttsJobs[k]}ttsW=null;ttsReady=false};
   return ttsW;
 }
 function dlShow(t,pct){$('#dl').hidden=false;$('#dlt').textContent=t;$('#dlbar i').style.width=pct+'%';$('#dlbadge').textContent=t}
@@ -262,7 +263,7 @@ function kokoro(text,voice){
   return new Promise((res,rej)=>{
     if(!ac){rej(new Error('no audio'));return}
     const id=++ttsId;
-    ttsJobs[id]={res,rej,rate:S.squeak?1.13:1};
+    ttsJobs[id]={res,rej,rate:S.squeak?1.13:1,text,shown:false};
     ttsWorker().postMessage({id,text,voice,speed:S.squeak?.92:1});
   });
 }
@@ -278,9 +279,12 @@ function phoneSpeak(text){
     const u=new SpeechSynthesisUtterance(text);
     const v=pickVoice();if(v){u.voice=v;u.lang=v.lang}
     u.pitch=S.squeak?1.7:1.15;u.rate=1.08;
-    u.onend=res;u.onerror=res;
-    B.classList.add('talking');
+    const me=sp;
+    u.onstart=()=>{phoneTalking=true;if(me&&!me.dead)showLine(me,text)};
+    u.onend=u.onerror=()=>{phoneTalking=false;res()};
     synth.speak(u);
+    /* some phones never fire onend: don't hang forever */
+    setTimeout(()=>{phoneTalking=false;res()},Math.max(4000,text.length*140));
   });
 }
 /* robot "beep talk": one chirp per syllable-ish chunk, like a little creature */
@@ -299,26 +303,36 @@ function beepTalk(text){
       o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.08);
       t+=.085+(/[,.!?]$/.test(c)?.18:0);
     });
+    beepUntil=Date.now()+(t-ac.currentTime)*1000;
     setTimeout(res,(t-ac.currentTime)*1000+100);
   });
 }
 /* speaker: sentences can be added while the brain is still writing, they play in order */
 let sp=null;
-function spBegin(){stopTalking();sp={chain:Promise.resolve(),text:'',dead:false};return sp}
+function showLine(me,t){me.shown=(me.shown?me.shown+' ':'')+t;caption(me.shown)}
+function spBegin(){stopTalking();sp={chain:Promise.resolve(),dead:false,shown:''};return sp}
 function spAdd(sentence){
   const me=sp;if(!me||me.dead||!sentence.trim())return;
-  me.text+=(me.text?' ':'')+sentence;caption(me.text);
-  if(S.v.startsWith('k:')){
-    const p=kokoro(sentence,S.v.slice(2)).catch(err=>{console.warn(err);return me.chain.then(()=>me.dead||phoneSpeak(sentence))});
-    me.chain=Promise.all([me.chain,p]);
-  }else if(S.v==='beep'){me.chain=me.chain.then(()=>{if(me.dead)return;B.classList.add('talking');return beepTalk(sentence)})}
-  else me.chain=me.chain.then(()=>me.dead||phoneSpeak(sentence));
+  const prev=me.chain;
+  const natural=S.v.startsWith('k:');
+  if(natural&&!ttsReady){ttsWorker().postMessage({id:0,text:''})}  /* keep the download going */
+  if(natural&&ttsReady){
+    const p=kokoro(sentence,S.v.slice(2)).catch(err=>{console.warn(err);return prev.then(()=>me.dead||phoneSpeak(sentence))});
+    me.chain=Promise.all([prev,p]);
+  }else if(S.v==='beep'){
+    me.chain=prev.then(()=>{if(me.dead)return;showLine(me,sentence);const p=beepTalk(sentence);return p})
+  }else me.chain=prev.then(()=>me.dead||phoneSpeak(sentence));
 }
 async function spEnd(){
   const me=sp;if(!me)return;
   await me.chain;
-  if(sp===me){B.classList.remove('talking');clearTimeout(sayT);sayT=setTimeout(()=>$('#say').classList.remove('on'),1800)}
+  if(sp===me){clearTimeout(sayT);sayT=setTimeout(()=>$('#say').classList.remove('on'),1800)}
 }
+/* the mouth moves only while sound is really playing */
+setInterval(()=>{
+  const on=phoneTalking||Date.now()<beepUntil||(ac&&ac.currentTime<playEnd-.02)||(sampleEl&&!sampleEl.paused);
+  B.classList.toggle('talking',!!on);
+},100);
 const splitSentences=t=>(t.match(/[^.!?]+[.!?]*\s*/g)||[t]).map(x=>x.trim()).filter(Boolean);
 function speak(text){spBegin();splitSentences(text).forEach(spAdd);return spEnd()}
 
@@ -547,14 +561,13 @@ $('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
 $('#bMode').onclick=()=>{S.mode=S.mode==='wake'?'chat':'wake';save();apply();startWake()};
 $('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else stopWake()};
 $('#bFull').onclick=goFull;
-let sampleEl;
 $('#vlist').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   S.v=b.dataset.v;save();renderVoices();stopTalking();if(sampleEl)sampleEl.pause();
   if(S.v.startsWith('k:')){
     /* play a ready-made sample right away, and start downloading the voice model in the background */
     sampleEl=new Audio('samples/'+S.v.slice(5)+'.mp3');sampleEl.play().catch(()=>{});
-    B.classList.add('talking');sampleEl.onended=()=>B.classList.remove('talking');
+    
     if(ac)ttsWorker().postMessage({id:0,text:''});
   }else speak("Hi! I'm your desk buddy. Do you like my voice?");
 });
