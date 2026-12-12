@@ -73,6 +73,7 @@ button{font:inherit;cursor:pointer}
 .vlist{display:grid;gap:8px}
 #dl{display:grid;gap:6px;font-size:14px}#dl[hidden]{display:none}
 #dlbar{height:10px;border-radius:5px;background:#333;overflow:hidden}#dlbar i{display:block;height:100%;width:0;background:var(--eye);transition:width .3s}
+#dbg{position:absolute;left:3vmin;right:3vmin;bottom:3vmin;margin:0;font:12px/1.35 monospace;color:#9fe;opacity:.85;white-space:pre-wrap;pointer-events:none}#dbg[hidden]{display:none}
 #dlbadge{position:absolute;top:5vmin;left:5vmin;font-size:clamp(13px,3.2vmin,18px);opacity:.75}
 .vlist button{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 14px;border-radius:12px;border:1px solid #444;background:#1b1b1b;color:#eee;text-align:left}
 .vlist button small{opacity:.6;display:block}
@@ -96,12 +97,13 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="say"></div>
   <div id="timer"></div>
   <div id="dlbadge"></div>
+  <pre id="dbg" hidden></pre>
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v10</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings</h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v10</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -110,6 +112,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <button id="bWake">Always listening</button>
     <button id="bMode">Need "Hey buddy" first</button>
     <button id="bFull">Full screen</button>
+    <button id="bDbg">Show what's happening</button>
   </div>
   <h3>Voice: tap one to hear it, the last one you tap is used</h3>
   <div class="vlist" id="vlist"></div>
@@ -171,6 +174,8 @@ function blink(){
 }
 function look(x,y){eyes.style.transform=`translate(${x}vmin,${y}vmin)`}
 let sayT;
+const LOG=[];let t0Log=Date.now();
+function log(...a){const line=((Date.now()-t0Log)/1000).toFixed(1)+'s '+a.join(' ');LOG.push(line);if(LOG.length>9)LOG.shift();const d=$('#dbg');if(d&&!d.hidden)d.textContent=LOG.join('\n');console.log('[buddy]',line)}
 function caption(t,ms){const el=$('#say');el.textContent=t;el.classList.add('on');clearTimeout(sayT);if(ms)sayT=setTimeout(()=>el.classList.remove('on'),ms)}
 
 /* ---------- beeps ---------- */
@@ -241,7 +246,7 @@ function ttsWorker(){
     const m=e.data,j=ttsJobs[m.id];
     if(m.type==='progress'){dlShow(`Downloading voice: ${m.pct}%`,m.pct);return}
     if(m.type==='loading'){dlShow('Getting voice ready...',0);return}
-    if(m.type==='ready'){const was=ttsReady;ttsReady=true;if(was)return;dlShow('Voice ready!',100);setTimeout(()=>{$('#dl').hidden=true;$('#dlbadge').textContent=''},2500);return}
+    if(m.type==='ready'){const was=ttsReady;ttsReady=true;if(was)return;log('natural voice ready');dlShow('Voice ready!',100);setTimeout(()=>{$('#dl').hidden=true;$('#dlbadge').textContent=''},2500);return}
     if(!j)return;
     if(m.type==='chunk'){
       const buf=ac.createBuffer(1,m.audio.length,m.sr);buf.copyToChannel(m.audio,0);
@@ -249,11 +254,12 @@ function ttsWorker(){
       src.connect(ac.destination);
       const t=Math.max(playEnd,ac.currentTime+.03);src.start(t);playEnd=t+buf.duration/j.rate;
       liveSrcs.add(src);src.onended=()=>liveSrcs.delete(src);
+      log('natural audio',buf.duration.toFixed(1)+'s','ctx',ac.state);
       if(!j.shown){j.shown=true;const me=sp;setTimeout(()=>{if(me&&!me.dead)showLine(me,j.text)},Math.max(0,(t-ac.currentTime)*1000))}
     }else if(m.type==='done'){
       delete ttsJobs[m.id];
       setTimeout(j.res,Math.max(0,(playEnd-ac.currentTime)*1000)+60);
-    }else if(m.type==='error'){delete ttsJobs[m.id];j.rej(new Error(m.error))}
+    }else if(m.type==='error'){log('voice error:',m.error.slice(0,60));delete ttsJobs[m.id];j.rej(new Error(m.error))}
   };
   ttsW.onerror=()=>{for(const k in ttsJobs){ttsJobs[k].rej(new Error('worker'));delete ttsJobs[k]}ttsW=null;ttsReady=false};
   return ttsW;
@@ -280,8 +286,9 @@ function phoneSpeak(text){
     const v=pickVoice();if(v){u.voice=v;u.lang=v.lang}
     u.pitch=S.squeak?1.7:1.15;u.rate=1.08;
     const me=sp;
-    u.onstart=()=>{phoneTalking=true;if(me&&!me.dead)showLine(me,text)};
-    u.onend=u.onerror=()=>{phoneTalking=false;res()};
+    u.onstart=()=>{log('phone voice started');phoneTalking=true;if(me&&!me.dead)showLine(me,text)};
+    u.onend=()=>{phoneTalking=false;res()};
+    u.onerror=e=>{log('phone voice error:',e.error);phoneTalking=false;res()};
     synth.speak(u);
     /* some phones never fire onend: don't hang forever */
     setTimeout(()=>{phoneTalking=false;res()},Math.max(4000,text.length*140));
@@ -315,6 +322,7 @@ function spAdd(sentence){
   const me=sp;if(!me||me.dead||!sentence.trim())return;
   const prev=me.chain;
   const natural=S.v.startsWith('k:');
+  log('say via',natural&&ttsReady?'natural voice':S.v==='beep'?'beeps':'phone voice',natural&&!ttsReady?'(natural not ready)':'');
   if(natural&&!ttsReady){ttsWorker().postMessage({id:0,text:''})}  /* keep the download going */
   if(natural&&ttsReady){
     const p=kokoro(sentence,S.v.slice(2)).catch(err=>{console.warn(err);return prev.then(()=>me.dead||phoneSpeak(sentence))});
@@ -322,6 +330,9 @@ function spAdd(sentence){
   }else if(S.v==='beep'){
     me.chain=prev.then(()=>{if(me.dead)return;showLine(me,sentence);const p=beepTalk(sentence);return p})
   }else me.chain=prev.then(()=>me.dead||phoneSpeak(sentence));
+}
+async function audioReady(){
+  try{if(ac&&ac.state!=='running'){log('audio was',ac.state,'- resuming');await ac.resume()}}catch(e){log('audio resume failed',e.message)}
 }
 async function spEnd(){
   const me=sp;if(!me)return;
@@ -340,7 +351,11 @@ function speak(text){spBegin();splitSentences(text).forEach(spAdd);return spEnd(
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const WAKE=/\b(?:(?:hey|hi|ok|okay|yo|hello)\s+)?(buddy|buddie|body|bodie|bodhi|birdie|buddha|bunny)\b/i;
 let rec,wakeRec;
-function stopWake(){if(wakeRec){wakeRec.onend=null;try{wakeRec.abort()}catch(e){}wakeRec=null}}
+function stopWake(){
+  const r=wakeRec;wakeRec=null;
+  if(!r)return Promise.resolve();
+  return new Promise(res=>{r.onend=()=>res();r.onresult=null;try{r.abort()}catch(e){res()}setTimeout(res,700)});
+}
 function listen(quiet){
   if(!SR){speak("Sorry, this browser can't hear me. Try Chrome.");setMood('sad',2000);return}
   if(listening||busy)return;
@@ -510,16 +525,17 @@ It is ${d.toLocaleString()} for the user.`;
   hist.push({role:'assistant',content:full.trim()||'[happy] Okay!'});saveHist();
 }
 async function handle(text){
-  stopWake();busy=true;wake();caption('"'+text+'"');
+  busy=true;const released=stopWake();wake();caption('"'+text+'"');t0Log=Date.now();log('heard:',text.slice(0,40));
+  await released;await new Promise(r=>setTimeout(r,250));await audioReady();
   const res=local(text);
   if(res){setMood(res[0]);await speak(res[1])}
   else{
     setMood('thinking');look(4,-3);
     spBegin();let said=false;
     try{
-      await ask(text,m=>{setMood(m);look(0,0)},t=>{said=true;spAdd(t)});
+      await ask(text,m=>{log('brain answered');setMood(m);look(0,0)},t=>{said=true;spAdd(t)});
     }catch(e){
-      console.error(e);
+      console.error(e);log('brain error',e&&e.status||e);
       const st=e&&e.status;setMood('sad');look(0,0);
       spAdd(st===401||st===400?'My API key looks wrong. Check it in settings.':st===429?"I'm talking too much. Give me a minute.":!navigator.onLine?"I'm offline right now.":'Something went wrong with my brain. Try again.');said=true;
     }
@@ -561,6 +577,7 @@ $('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
 $('#bMode').onclick=()=>{S.mode=S.mode==='wake'?'chat':'wake';save();apply();startWake()};
 $('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else stopWake()};
 $('#bFull').onclick=goFull;
+$('#bDbg').onclick=()=>{const d=$('#dbg');d.hidden=!d.hidden;$('#bDbg').classList.toggle('on',!d.hidden);d.textContent=LOG.join('\n')};
 $('#vlist').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   S.v=b.dataset.v;save();renderVoices();stopTalking();if(sampleEl)sampleEl.pause();
@@ -594,6 +611,7 @@ $('#gate').addEventListener('click',()=>{
   $('#gate').remove();last=Date.now();setMood('happy',1400);beep(SND.wake);
   startWake();
 });
+window.buddyTest=t=>handle(t);
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').then(()=>{
     /* reload once so the page picks up the isolation headers from the service worker */
