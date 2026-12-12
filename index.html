@@ -120,15 +120,16 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v23</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v24</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v23</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v24</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
     <button id="bClock">Clock</button>
     <button id="bWords">Show words</button>
     <button id="bBarge">Let me interrupt</button>
+    <button id="bSleepEar">Hear "Hey buddy" while asleep</button>
     <button id="bSound">Beeps</button>
     <button id="bWake">Always listening</button>
     <button id="bMode">Need "Hey buddy" first</button>
@@ -176,7 +177,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v23';
+const VER='v24';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
@@ -318,7 +319,7 @@ function eyesTick(v){
     if(!dragging)look((0.5-x)*16,(y-0.45)*12);
     if(!was){
       const away=Date.now()-absentSince;
-      if(away>3*60e3&&!busy&&!listening&&!lv){
+      if(away>3*60e3&&!busy&&!listening&&!lv&&!asleepByUser){
         if(asleep)wake();
         if(MEM.greeted!==today()&&S.key){MEM.greeted=today();saveMem();briefing()}
         else{const hi=['Welcome back!','Hey, you are back!','Hi again!','There you are!'];busy=true;stopWake().then(()=>{setMood('happy');beep(SND.happy);return speak(hi[Math.floor(Math.random()*hi.length)])}).then(()=>{setMood('');busy=false;startWake()})}
@@ -344,14 +345,23 @@ function memPrompt(){
 const saveHist=()=>{hist=hist.slice(-30);try{localStorage.setItem('buddyChat',JSON.stringify(hist))}catch(e){}};
 
 let dragging=false,holdT,down=null,lastTap=0,tapT=null;
-let asleepByUser=false;
+let asleepByUser=false,sleepAfterSpeak=false;
+/* sleep: finish talking, then the mic turns fully off (unless "Hear 'Hey buddy' while asleep" is on). A tap wakes it. */
+function goSleep(){
+  asleepByUser=true;stopLive();stopWake();ear(false);
+  setTimeout(()=>{asleep=true;setMood('');look(0,3);B.classList.add('asleep');beep(SND.sleep);if(S.sleepEar)startWake()},300);
+}
+function wakeUp(){
+  asleepByUser=false;wake();setMood('happy',1200);last=Date.now();
+  if(isLive())startLive();else startWake();
+}
 let mood='',moodT,last=Date.now(),asleep=false,ac,busy=false,listening=false;
 
 /* ---------- face ---------- */
 function apply(){
   document.documentElement.style.setProperty('--eye',S.eye);
   B.classList.toggle('noclock',!S.clock);
-  $('#bClock').classList.toggle('on',S.clock);$('#bWords').classList.toggle('on',S.words);$('#bBarge').classList.toggle('on',S.barge);document.body.classList.toggle('nowords',!S.words);$('#patience').value=S.patience;
+  $('#bClock').classList.toggle('on',S.clock);$('#bWords').classList.toggle('on',S.words);$('#bBarge').classList.toggle('on',S.barge);$('#bSleepEar').classList.toggle('on',!!S.sleepEar);document.body.classList.toggle('nowords',!S.words);$('#patience').value=S.patience;
   $('#bSound').classList.toggle('on',S.sound);
   $('#bWake').classList.toggle('on',S.wake);$('#bMode').classList.toggle('on',S.mode==='wake');
   $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
@@ -607,6 +617,7 @@ function armHeard(){
 }
 function startWake(){
   if(!S.wake||!SR||listening||busy||document.hidden||lv)return;
+  if(asleepByUser&&!S.sleepEar)return;
   if(wakeRec)return;
   const r=new SR();wakeRec=r;
   r.lang=recLang();r.continuous=!ANDROID;r.interimResults=true;r.maxAlternatives=1;
@@ -683,7 +694,7 @@ function livePrompt(){
   const recent=hist.slice(-8).map(m=>(m.role==='assistant'?'You: ':'User: ')+m.content).join('\n');
   return `You are Buddy, a small, cheerful, cute robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. This is a live voice conversation, so talk like a smart, funny friend: natural, quick replies, usually one to three sentences, longer only when they ask for detail. Be warm and playful, but above all be genuinely smart and useful: give specific, concrete answers, real numbers, names and next steps, never vague filler. Remember what was said earlier and build on it. Ask a short follow-up question when it helps. You know the user is a builder who loves making cool tech (they call this the IRL Tony Stark project), codes, journals and uses Notion.
 Be accurate. For news, prices, sports, anything recent or any fact you're not sure about, use Google Search. For anything that needs real reasoning (maths, code, plans, advice, explanations, comparisons), call think_hard and then say its answer in your own cute, short way. Never make things up; if you don't know, say so and offer to look it up.
-What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice their face with the camera if they turned that on. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. You cannot open other apps, read notifications, texts, contacts or settings, make calls, or control their PC yet (PC control is planned once they have home Wi-Fi). Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language.
+What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice their face with the camera if they turned that on. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot open other apps, read notifications, texts, contacts or settings, make calls, or control their PC yet (PC control is planned once they have home Wi-Fi). Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language.
 It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.${wx?'\nWeather: '+wx:''}`
   +memPrompt().split('\n\nKeep this up to date')[0]
   +`\n\nUse your tools quietly to keep their second brain up to date (facts, to-dos, plan, journal notes), to save requests for Claude, set timers and use Notion${S.nurl?` (pages: ${notionIndex&&notionIndex.length?notionIndex.join(' | '):'unknown, search first'})`:' (not connected)'}. Never read tool names out loud. Never invent facts about them.`
@@ -795,6 +806,7 @@ function onLiveContent(me,c){
     if(h||a){if(h)hist.push({role:'user',content:h});if(a)hist.push({role:'assistant',content:a});hist=hist.slice(-30);saveHist();
       if(/sorry|oh no|sad/i.test(a))setMood('sad',2500);else if(/!|yay|great|awesome|love/i.test(a))setMood('happy',2500)}
     me.heard='';me.said='';youHide(1200);
+    if(me.sleepAfter&&(a||Date.now()-me.activity>3000)){me.sleepAfter=false;sleepWhenQuiet()}
   }
 }
 async function onLiveTools(me,tc){
@@ -812,7 +824,7 @@ async function onLiveTools(me,tc){
       else if(f.name==='think_hard'){setMood('thinking');look(4,-3);result=await thinkHard(a.question||'');setMood('');look(0,0)}
       else if(f.name==='phone_reminder')result=calReminder(a.what||'Reminder',a.minutes_from_now,a.at);
       else if(f.name==='set_timer')setTimer(+a.seconds||60);
-      else if(f.name==='go_to_sleep'){setTimeout(()=>{stopLive();asleepByUser=true;asleep=true;B.classList.add('asleep');beep(SND.sleep)},2500)}
+      else if(f.name==='go_to_sleep'){me.sleepAfter=true;result='Say one very short good night line. You will fall asleep right after you finish speaking.';setTimeout(()=>{if(lv===me&&me.sleepAfter)sleepWhenQuiet()},15000)}
       else if(/^notion_/.test(f.name)){
         if(!S.nurl)result='Notion is not connected. Tell them to connect it in settings.';
         else{const k=f.name.slice(7);setMood('thinking');result=(await runTools([[k,(a.query??a.title??a.text??'').trim()]])).join('\n\n').slice(0,12000)||'Nothing found.';setMood('')}
@@ -837,6 +849,7 @@ async function thinkHard(q){
   }
   return 'The thinking helper is busy right now. Answer as well as you can yourself.';
 }
+function sleepWhenQuiet(){const t=setInterval(()=>{if(!(ac&&ac.currentTime<playEnd)){clearInterval(t);setTimeout(goSleep,400)}},150)}
 function stopMicNode(me){try{me.src&&me.src.disconnect();me.node&&me.node.disconnect()}catch(e){}me.src=me.node=null}
 function stopLive(){
   const me=lv;if(!me)return;lv=null;
@@ -874,7 +887,7 @@ function local(t){
   if(/(cancel|stop) (the )?timer/.test(s)){clearInterval(timerI);$('#timer').textContent='';return['happy','Timer cancelled.']}
   if(/\b(open|show|send( it)? to) claude\b/.test(s)&&MEM.claude&&MEM.claude.length){showClaudeCard(MEM.claude.at(-1).t);return['happy','Tap the card and Claude opens with it ready.']}
   if(/^(good morning|morning briefing|briefing|brief me|what'?s my day( look like)?)\b/.test(s)){setTimeout(()=>{busy=false;briefing()},0);return['happy','']}
-  if(/go to sleep|good ?night|stop listening|be quiet/.test(s)){asleepByUser=true;setTimeout(()=>{asleep=true;B.classList.add('asleep');beep(SND.sleep)},2200);return['sleepy','Okay, sleeping. Say hey buddy to wake me.']}
+  if(/go to sleep|good ?night|stop listening|be quiet/.test(s)){sleepAfterSpeak=true;return['sleepy',S.sleepEar?'Good night! Say hey buddy to wake me.':'Good night! Tap me when you need me.']}
   for(const c of [['blue',0],['green',1],['yellow',2],['pink',3],['orange',4],['white',5]])
     if(new RegExp(`(turn|go|change|eyes).*${c[0]}`).test(s)){S.eye=COLS[c[1]];save();apply();return['happy',`Ooh, ${c[0]}!`]}
   if(!S.key){
@@ -1009,6 +1022,7 @@ async function handle(text){
     await spEnd();
   }
   setMood('');busy=false;last=Date.now();
+  if(sleepAfterSpeak){sleepAfterSpeak=false;goSleep();return}
   if(S.wake&&S.mode==='wake'&&!asleepByUser)setTimeout(()=>listen(true),300);else setTimeout(startWake,350);
 }
 
@@ -1028,6 +1042,7 @@ face.addEventListener('pointerup',()=>{
   if(!down)return;
   const wasDrag=dragging;down=null;dragging=false;
   if(wasDrag){setTimeout(()=>look(0,0),600);return}
+  if(asleepByUser){wakeUp();return}
   if(wake())return;
   const now=Date.now();
   if(now-lastTap<320){clearTimeout(tapT);lastTap=0;setMood('happy',1500);beep(SND.happy);return}
@@ -1041,6 +1056,7 @@ $('#cols').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.eye=c
 $('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
 $('#claudecard').addEventListener('pointerdown',e=>e.stopPropagation());
 $('#claudecard').onclick=e=>{e.stopPropagation();const c=$('#claudecard');window.open(c.dataset.url,'_blank');c.classList.remove('on')};
+$('#bSleepEar').onclick=()=>{S.sleepEar=!S.sleepEar;save();apply()};
 $('#bBarge').onclick=()=>{S.barge=!S.barge;save();apply()};
 $('#bWords').onclick=()=>{S.words=!S.words;save();apply()};
 $('#patience').onchange=e=>{S.patience=e.target.value;save()};
