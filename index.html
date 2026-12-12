@@ -114,12 +114,12 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <button id="test">Test voice</button>
   <h3>Brain</h3>
   <select id="prov">
-    <option value="groq">Groq (free, very fast)</option>
     <option value="gemini">Google Gemini (free)</option>
+    <option value="groq">Groq (free, very fast)</option>
   </select>
   <input id="key" type="password" autocomplete="off" placeholder="Paste your free API key">
   <input id="name" placeholder="What should I call you?">
-  <p>Free keys: console.groq.com/keys or aistudio.google.com/apikey. Your key stays on this phone only. Without a key I still do time, date, timers and moods.</p>
+  <p>Get a free key at aistudio.google.com/apikey (or console.groq.com/keys). I spot which one it is by myself. Your key stays on this phone only. Without a key I still do time, date, timers and moods.</p>
   <h3>Moods</h3>
   <div class="row" id="moods"></div>
   <button id="forget" class="row" style="min-height:44px;border-radius:12px;border:1px solid #444;background:#222;color:#eee">Forget our chat</button>
@@ -131,7 +131,7 @@ const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
 const ALL=[...MOODS,'listening'];
-let S={eye:COLS[0],clock:false,sound:true,wake:false,voice:'',key:'',prov:'groq',name:'',style:'cute'};
+let S={eye:COLS[0],clock:false,sound:true,wake:false,voice:'',key:'',prov:'gemini',name:'',style:'cute'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('buddy2')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('buddy2',JSON.stringify(S))}catch(e){}};
 let hist=[];try{hist=JSON.parse(localStorage.getItem('buddyChat')||'[]')}catch(e){}
@@ -335,14 +335,17 @@ It is ${d.toLocaleString()} for the user.`;
   hist.push({role:'user',content:text});
   let r,out;
   if(S.prov==='gemini'){
-    r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',{
-      method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},
-      body:JSON.stringify({systemInstruction:{parts:[{text:system}]},
-        contents:hist.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),
-        generationConfig:{maxOutputTokens:400}})});
-    if(!r.ok)throw{status:r.status};
+    const body=JSON.stringify({systemInstruction:{parts:[{text:system}]},
+      contents:hist.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),
+      generationConfig:{maxOutputTokens:2048}});
+    for(const model of ['gemini-flash-latest','gemini-2.5-flash','gemini-flash-lite-latest']){
+      r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
+        method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},body});
+      if(r.status!==404&&r.status!==503)break;
+    }
+    if(!r.ok){let why='';try{why=(await r.json()).error.status}catch(e){}throw{status:why==='INVALID_ARGUMENT'||why==='PERMISSION_DENIED'?401:r.status}}
     const j=await r.json();
-    out=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join(' ');
+    out=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join(' ');
   }else{
     r=await fetch('https://api.groq.com/openai/v1/chat/completions',{
       method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.key},
@@ -411,7 +414,7 @@ $('#bFull').onclick=goFull;
 $('#voice').onchange=e=>{S.voice=e.target.value;save()};
 $('#style').onchange=e=>{S.style=e.target.value;save();speak('Hi! Do you like this voice?')};
 $('#test').onclick=()=>speak('Hi! I am your desk buddy. Nice to meet you!');
-$('#key').onchange=e=>{S.key=e.target.value.trim();save()};
+$('#key').onchange=e=>{S.key=e.target.value.trim();if(/^AIza/.test(S.key))S.prov='gemini';else if(/^gsk_/.test(S.key))S.prov='groq';save();apply();if(S.key)speak('Yay, I have a brain now! Tap me and ask me anything.')};
 $('#prov').onchange=e=>{S.prov=e.target.value;save()};
 $('#name').onchange=e=>{S.name=e.target.value.trim();save()};
 $('#forget').onclick=()=>{hist=[];saveHist();caption('Chat forgotten.',1500)};
