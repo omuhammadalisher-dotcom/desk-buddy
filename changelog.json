@@ -1,9 +1,76 @@
 [
-  {"v":"v43","new":["gentle break, water and evening check-in nudges (daily rhythm)","writing build requests for Claude when I can't do something"],"resolves":[]},
-  {"v":"v44","new":["focus mode on the PC (closes distraction apps, lo-fi, timer)","opening your recent VS Code projects"],"resolves":["focus mode","recent (vs ?code )?projects"]},
-  {"v":"v46","new":["playing the top YouTube video for a search on the PC"],"resolves":["youtube[\\s\\S]*(first|specific|result)|(first|specific)[\\s\\S]*youtube"]},
-  {"v":"v47","new":["waiting properly for the PC's answer, so I don't say it failed when it worked"],"resolves":["feedback[\\s\\S]*(jarvis|pc)|(jarvis|pc)[\\s\\S]*feedback|connection attempts fail"]},
-  {"v":"v48","new":["browser tabs on the PC: close, new, next, previous, reopen"],"resolves":["\\btabs?\\b"]},
-  {"v":"v49","new":["always knowing the real local time and day","tab commands go to the PC the moment you say them"],"resolves":["what time|time zone|timezone|wrong time|saturday morning"]},
-  {"v":"v50","new":["crossing off your Claude requests by myself once they're built, and telling you what's new after an update"],"resolves":["already (fixed|built)|delete the (nodes|requests)|mark[\\s\\S]*done"]}
+ {
+  "v": "v43",
+  "new": [
+   "gentle break, water and evening check-in nudges (daily rhythm)",
+   "writing build requests for Claude when I can't do something"
+  ],
+  "resolves": []
+ },
+ {
+  "v": "v44",
+  "new": [
+   "focus mode on the PC (closes distraction apps, lo-fi, timer)",
+   "opening your recent VS Code projects"
+  ],
+  "resolves": [
+   "focus mode",
+   "recent (vs ?code )?projects"
+  ]
+ },
+ {
+  "v": "v46",
+  "new": [
+   "playing the top YouTube video for a search on the PC"
+  ],
+  "resolves": [
+   "youtube[\\s\\S]*(first|specific|result)|(first|specific)[\\s\\S]*youtube"
+  ]
+ },
+ {
+  "v": "v47",
+  "new": [
+   "waiting properly for the PC's answer, so I don't say it failed when it worked"
+  ],
+  "resolves": [
+   "feedback[\\s\\S]*(jarvis|pc)|(jarvis|pc)[\\s\\S]*feedback|connection attempts fail"
+  ]
+ },
+ {
+  "v": "v48",
+  "new": [
+   "browser tabs on the PC: close, new, next, previous, reopen"
+  ],
+  "resolves": [
+   "\\btabs?\\b"
+  ]
+ },
+ {
+  "v": "v49",
+  "new": [
+   "always knowing the real local time and day",
+   "tab commands go to the PC the moment you say them"
+  ],
+  "resolves": [
+   "what time|time zone|timezone|wrong time|saturday morning"
+  ]
+ },
+ {
+  "v": "v50",
+  "new": [
+   "crossing off your Claude requests by myself once they're built, and telling you what's new after an update"
+  ],
+  "resolves": [
+   "already (fixed|built)|delete the (nodes|requests)|mark[\\s\\S]*done"
+  ]
+ },
+ {
+  "v": "v51",
+  "new": [
+   "seeing what's playing on your PC by title and playing or pausing that exact video or song"
+  ],
+  "resolves": [
+   "in-page media|play video within browser|what they're watching|name of what (they|I)'?r?e? watching"
+  ]
+ }
 ]

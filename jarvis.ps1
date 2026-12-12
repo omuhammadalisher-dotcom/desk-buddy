@@ -124,6 +124,44 @@ function Tab-Do($what) {
   $done = @{ 'close' = 'closed the tab'; 'new' = 'opened a new tab'; 'reopen' = 'reopened the last closed tab'; 'next' = 'switched to the next tab'; 'previous' = 'switched to the previous tab' }
   return "$($done[$w]) in $($br.ProcessName)"
 }
+# Media: uses Windows' own "now playing" controls (the same ones as the volume pop-up), so it can see the title of
+# what each app or browser tab is playing and play/pause that one. Nothing else is read.
+function Await($op, [Type]$t) {
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $m = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+  $task = $m.MakeGenericMethod($t).Invoke($null, @($op))
+  if (-not $task.Wait(4000)) { throw 'Windows media controls did not answer' }
+  return $task.Result
+}
+function Media-Sessions {
+  [void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+  $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+  $out = @()
+  foreach ($x in $mgr.GetSessions()) {
+    $p = $null; try { $p = Await ($x.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]) } catch { }
+    $app = ($x.SourceAppUserModelId -split '[\\!]')[-1] -replace '\.exe$', ''
+    $st = "$($x.GetPlaybackInfo().PlaybackStatus)".ToLower()
+    $out += [pscustomobject]@{ S = $x; App = $app; Title = "$($p.Title)"; Artist = "$($p.Artist)"; State = $st }
+  }
+  return , $out
+}
+function Media-Do($what, $words) {
+  $all = Media-Sessions
+  if (-not $all.Count) { return 'nothing is playing or paused on the PC right now' }
+  if ($what -eq 'list') { return 'media on the PC: ' + (($all | ForEach-Object { "$($_.Title)$(if ($_.Artist) { ' - ' + $_.Artist }) in $($_.App) ($($_.State))" }) -join '; ') }
+  $q = ($words + '').Trim().ToLower()
+  $hit = $null
+  if ($q) {
+    $hit = $all | Where-Object { "$($_.Title) $($_.Artist)".ToLower().Contains($q) } | Select-Object -First 1
+    if (-not $hit) { $ws = $q -split '\s+' | Where-Object { $_.Length -gt 2 }; $hit = $all | Sort-Object { $t = "$($_.Title) $($_.Artist)".ToLower(); -(@($ws | Where-Object { $t.Contains($_) }).Count) } | Where-Object { $t = "$($_.Title) $($_.Artist)".ToLower(); @($ws | Where-Object { $t.Contains($_) }).Count -gt 0 } | Select-Object -First 1 }
+    if (-not $hit) { return "nothing open matches '$words'. Open: " + (($all | ForEach-Object { $_.Title }) -join '; ') }
+  } else {
+    $hit = $all | Where-Object { $_.State -eq $(if ($what -eq 'play') { 'paused' } else { 'playing' }) } | Select-Object -First 1
+    if (-not $hit) { $hit = $all[0] }
+  }
+  if ($what -eq 'play') { [void](Await ($hit.S.TryPlayAsync()) ([bool])); return "playing $($hit.Title) in $($hit.App)" }
+  [void](Await ($hit.S.TryPauseAsync()) ([bool])); return "paused $($hit.Title) in $($hit.App)"
+}
 function Open-First($list) {
   foreach ($p in $list) {
     try {
@@ -229,6 +267,9 @@ function Run($a, $arg, $n, $confirmed) {
       return ($(if ($ok) { 'opened VS Code, GitHub and Claude' } else { 'opened GitHub and Claude (VS Code not found)' }))
     }
     'browser_tab' { return (Tab-Do $arg) }
+    'media_list' { return (Media-Do 'list' '') }
+    'media_play' { return (Media-Do 'play' $arg) }
+    'media_pause' { return (Media-Do 'pause' $arg) }
     'play_pause' { Key 0xB3; return 'play/pause' }
     'next_track' { Key 0xB0; return 'next track' }
     'previous_track' { Key 0xB1; return 'previous track' }
@@ -286,7 +327,7 @@ while ($true) {
       if ([math]::Abs($now - [double]$m.t) -gt 120000) { Say 'ignored an old message' 'Yellow'; continue }
       if (-not $seen.Add([string]$m.id)) { continue }
       # slow jobs: tell the phone straight away that the command arrived
-      if ($m.a -in @('youtube_play', 'recent_projects', 'open_project', 'close_apps', 'coding_setup')) { Ack $m.id }
+      if ($m.a -in @('media_list', 'media_play', 'media_pause', 'youtube_play', 'recent_projects', 'open_project', 'close_apps', 'coding_setup')) { Ack $m.id }
       $out = ''
       try { $out = Run $m.a $m.arg ([int]$m.n) $conf } catch { $out = "failed: $($_.Exception.Message)" }
       Say "$($m.a) $($m.arg) -> $out" 'Cyan'
