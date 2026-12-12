@@ -166,9 +166,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v35</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v36</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v35</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v36</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -220,14 +220,14 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <p id="nstat">Not connected. Setup steps are in the guide.</p>
   <h3>My second brain (stored only on this phone)</h3>
   <div id="memv"></div>
-  <h3>Moods</h3>
+  <h3>Moods and moves (tap to try)</h3>
   <div class="row" id="moods"></div>
   <button id="forget" class="row" style="min-height:44px;border-radius:12px;border:1px solid #444;background:#222;color:#eee">Forget our chat</button>
   <button id="close">Done</button>
 </div>
 <script>
 {
-const VER='v35';
+const VER='v36';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
@@ -573,7 +573,7 @@ function apply(){
   $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
   $('#key').value=S.key;$('#city').value=S.city;$('#bEyes').classList.toggle('on',S.eyes);$('#nurl').value=S.nurl;$('#nsec').value=S.nsec;$('#lang').value=S.lang;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;
 }
-$('#moods').innerHTML=MOODS.map(m=>`<button data-m="${m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('');
+$('#moods').innerHTML=MOODS.map(m=>`<button data-m="${m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')+['Yawn','Hum','Wink','Stretch','Bounce','Dizzy','Dance'].map(a=>`<button data-a="${a.toLowerCase()}">${a}</button>`).join('');
 function setMood(m,ms){
   B.classList.remove(...ALL);mood=m||'';
   if(m)B.classList.add(m);
@@ -615,6 +615,7 @@ function wake(){
 }
 
 /* ---------- idle life: personality changes through the day ---------- */
+function quietLive(){try{return !dance&&(!lv||Date.now()-lv.activity>6000)}catch(e){return true}}
 function liveOn(){try{return !!lv||!!dance}catch(e){return false}}
 function energy(){const h=new Date().getHours();return h>=6&&h<11?'morning':h<17?'day':h<22?'evening':'night'}
 function act(cls,ms){B.classList.add(cls);setTimeout(()=>B.classList.remove(cls),ms)}
@@ -630,10 +631,10 @@ function yawn(){
 function idleMove(){
   const e=energy(),idle=(Date.now()-last)/1000,r=Math.random();
   if(B.classList.contains('dancing')||B.classList.contains('dizzy'))return;
-  if(e==='night'||e==='evening'&&idle>40){if(r<.12)yawn();else if(r<.16)act('stretch',1400);return}
+  if(e==='night'||e==='evening'&&idle>40){if(r<.15)yawn();else if(r<.21)act('stretch',1400);else if(r<.25)hum();return}
   if(idle>60){if(r<.06){act('bored',4000);look(-5,2)}else if(r<.1)hum();else if(r<.12)yawn();return}
-  if(e==='morning'){if(r<.07)act('bounce',1500);else if(r<.12)hum();else if(r<.14)act('wink',450);return}
-  if(r<.05)hum();else if(r<.07)act('wink',450);else if(r<.09)act('stretch',1400);
+  if(e==='morning'){if(r<.1)act('bounce',1500);else if(r<.18)hum();else if(r<.24)act('wink',450);else if(r<.28)act('stretch',1400);return}
+  if(r<.1)hum();else if(r<.16)act('wink',450);else if(r<.21)act('stretch',1400);else if(r<.23)yawn();
 }
 (function life(){
   const idle=(Date.now()-last)/1000,e=energy();
@@ -647,7 +648,7 @@ function idleMove(){
       if(!dragging&&!faceSeen&&Math.random()<.35)look((Math.random()*2-1)*5,(Math.random()*2-1)*2.5);
       else if(!dragging&&!faceSeen&&Math.random()<.4)look(0,0);
       if(!mood&&Math.random()<.04)setMood(Math.random()<.5?'happy':'wow',1500);
-      if(!mood&&!liveOn()&&!listening)idleMove();
+      if(!listening&&(!mood||mood==='listening'&&quietLive())&&!(ac&&ac.currentTime<playEnd)&&(!liveOn()||quietLive()))idleMove();
     }
   }
   setTimeout(life,1800+Math.random()*2600);
@@ -1034,7 +1035,8 @@ let liveTurnStart=0;
 function onLiveContent(me,c){
   me.activity=Date.now();last=Date.now();
   if(c.interrupted){stopTalking();log('live: you interrupted')}
-  if(c.inputTranscription&&c.inputTranscription.text){me.userAt=Date.now();me.heard+=c.inputTranscription.text;youSay(me.heard.trim());if(mood!=='listening'&&!(ac&&ac.currentTime<playEnd))setMood('listening')}
+  if(c.inputTranscription&&c.inputTranscription.text){me.userAt=Date.now();me.heard+=c.inputTranscription.text;
+    if(!dance&&/\b(let'?s dance|dance (with me|mode)|start dancing|vibe with me)\b/i.test(me.heard)){me.heard='';setTimeout(()=>{if(!dance)startDance()},1800)}youSay(me.heard.trim());if(mood!=='listening'&&!(ac&&ac.currentTime<playEnd))setMood('listening')}
   if(c.outputTranscription&&c.outputTranscription.text){me.said+=c.outputTranscription.text}
   const parts=(c.modelTurn&&c.modelTurn.parts)||[];
   for(const p of parts){
@@ -1355,7 +1357,8 @@ $('#key').onchange=e=>{S.key=e.target.value.trim();if(/^AIza/.test(S.key))S.prov
 $('#prov').onchange=e=>{S.prov=e.target.value;save()};
 $('#name').onchange=e=>{S.name=e.target.value.trim();save()};
 $('#forget').onclick=()=>{hist=[];saveHist();caption('Chat forgotten. Memory, to-dos and plan are kept.',2000)};
-$('#moods').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){closeSet();wake();setMood(m,2500);beep(SND[m]||SND.happy)}});
+$('#moods').addEventListener('click',e=>{const a=e.target.dataset.a;if(a){closeSet();wake();setTimeout(()=>{if(a==='yawn')yawn();else if(a==='hum')hum();else if(a==='dance')startDance();else if(a==='dizzy'){B.classList.add('dizzy');setTimeout(()=>B.classList.remove('dizzy'),2600)}else act(a,a==='wink'?450:1500)},400);return}
+  const m=e.target.dataset.m;if(m){closeSet();wake();setMood(m,2500);beep(SND[m]||SND.happy)}});
 /* Android back gesture: closes settings; on the face it needs two swipes to leave */
 let lastBack=0;
 function openSet(){if($('#set').classList.contains('open'))return;$('#set').classList.add('open');history.pushState({set:1},'')}
