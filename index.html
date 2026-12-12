@@ -497,7 +497,12 @@ $('#gate').addEventListener('click',()=>{
   $('#gate').remove();last=Date.now();setMood('happy',1400);beep(SND.wake);
   startWake();
 });
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').then(()=>{
+    /* reload once so the page picks up the isolation headers from the service worker */
+    if(!window.crossOriginIsolated&&!sessionStorage.getItem('coi')){sessionStorage.setItem('coi','1');navigator.serviceWorker.ready.then(()=>location.reload())}
+  }).catch(()=>{});
+}
 apply();
 }
 </script>
