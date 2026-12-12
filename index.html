@@ -8,34 +8,48 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <style>
-:root{--eye:#38f2ff;--bg:#000}
+:root{--eye:#38f2ff;--bg:#000;--blush:#ff7eb6}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:var(--bg);overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
 body{font:16px/1.4 system-ui,sans-serif;color:var(--eye)}
 #face{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column}
-#eyes{display:flex;gap:16vmin;transition:transform .35s cubic-bezier(.3,1.4,.5,1)}
-.eye{position:relative;width:26vmin;height:34vmin;border-radius:7vmin;background:var(--eye);overflow:hidden;transition:transform .09s ease-in,height .25s,border-radius .25s,background .3s;box-shadow:0 0 6vmin -1vmin var(--eye)}
-.eye.shut{transform:scaleY(.06)}
-.lid{position:absolute;left:-20%;width:140%;height:100%;background:var(--bg);transition:transform .3s}
-.lid.top{top:0;transform:translateY(-101%)}
-.lid.bot{bottom:0;border-radius:50% 50% 0 0;transform:translateY(101%)}
-body.happy .lid.bot,body.love .lid.bot{transform:translateY(42%)}
-body.sleepy .lid.top{transform:translateY(-52%)}
-body.angry .l .lid.top{transform:translateY(-70%) rotate(18deg)}
-body.angry .r .lid.top{transform:translateY(-70%) rotate(-18deg)}
-body.sad .l .lid.top{transform:translateY(-72%) rotate(-14deg)}
-body.sad .r .lid.top{transform:translateY(-72%) rotate(14deg)}
-body.wow .eye{height:40vmin;border-radius:50%}
-body.love .eye{background:#ff5fa2;box-shadow:0 0 6vmin -1vmin #ff5fa2}
-body.thinking .l .lid.bot{transform:translateY(70%)}
-body.thinking .r .lid.top{transform:translateY(-75%)}
-body.listening .eye{animation:pulse 1.2s infinite}
-@keyframes pulse{50%{box-shadow:0 0 12vmin 1vmin var(--eye)}}
-body.asleep .eye{transform:scaleY(.06)}
-#mouth{margin-top:6vmin;width:12vmin;height:2.2vmin;border-radius:3vmin;background:var(--eye);opacity:0;transition:opacity .2s,width .2s}
-body.talking #mouth{opacity:1;animation:talk .18s infinite alternate}
-body.happy.talking #mouth{width:16vmin}
-@keyframes talk{to{height:6vmin}}
+#head{display:flex;flex-direction:column;align-items:center;transition:transform .7s cubic-bezier(.25,.8,.35,1);will-change:transform}
+#eyes{display:flex;gap:14vmin;position:relative}
+.eye{position:relative;width:24vmin;height:29vmin;border-radius:50%;background:var(--eye);transform:translateZ(0);transition:height .35s ease,width .35s ease,background .4s;will-change:transform}
+.eye.shut{animation:blink .17s ease-in-out}
+@keyframes blink{50%{transform:scaleY(.08)}}
+.sp{position:absolute;border-radius:50%;background:#fff;transition:opacity .3s}
+.sp.a{width:30%;height:25%;top:16%;right:16%}
+.sp.b{width:13%;height:11%;top:44%;right:12%;opacity:.85}
+.lid{position:absolute;left:-18%;width:136%;height:112%;background:var(--bg);transition:transform .35s ease}
+.lid.top{top:-6%;transform:translateY(-101%)}
+.lid.bot{bottom:-6%;border-radius:50% 50% 0 0;transform:translateY(101%)}
+body.happy .lid.bot,body.love .lid.bot{transform:translateY(48%)}
+body.sleepy .lid.top{transform:translateY(-50%)}
+body.angry .l .lid.top{transform:translateY(-72%) rotate(14deg)}
+body.angry .r .lid.top{transform:translateY(-72%) rotate(-14deg)}
+body.sad .l .lid.top{transform:translateY(-74%) rotate(-12deg)}
+body.sad .r .lid.top{transform:translateY(-74%) rotate(12deg)}
+body.wow .eye{height:33vmin;width:27vmin}
+body.listening .eye{height:31vmin;width:25.5vmin}
+body.love .eye{background:#ff5fa2}
+body.thinking .lid.top{transform:translateY(-66%)}
+body.asleep .eye{animation:none;transform:scaleY(.08)}
+body.asleep .sp{opacity:0}
+#cheeks{position:absolute;left:-7vmin;right:-7vmin;bottom:-5vmin;display:flex;justify-content:space-between;pointer-events:none}
+#cheeks i{width:11vmin;height:5vmin;border-radius:50%;background:var(--blush);opacity:.28;filter:blur(1.2vmin);transition:opacity .4s}
+body.happy #cheeks i,body.love #cheeks i{opacity:.75}
+#mouth{position:relative;margin-top:6vmin;width:12vmin;height:6vmin}
+#mouth:before{content:"";position:absolute;inset:0;border:1.3vmin solid var(--eye);border-top-color:transparent;border-left-color:transparent;border-right-color:transparent;border-radius:0 0 50% 50%/0 0 100% 100%;transition:transform .3s,opacity .2s}
+#mouth:after{content:"";position:absolute;left:50%;top:10%;width:7vmin;height:5vmin;margin-left:-3.5vmin;border-radius:50%;background:var(--eye);opacity:0;transform:scaleY(.3);transition:opacity .15s}
+body.happy #mouth:before,body.love #mouth:before{transform:scale(1.25,1.2)}
+body.sad #mouth:before,body.angry #mouth:before{transform:translateY(3vmin) rotate(180deg) scale(.8)}
+body.sleepy #mouth:before,body.asleep #mouth:before,body.thinking #mouth:before{transform:scaleY(.15) translateY(-10vmin)}
+body.wow #mouth:before,body.listening #mouth:before{opacity:0}
+body.wow #mouth:after{opacity:1;transform:scale(.85)}body.listening #mouth:after{opacity:1;transform:scale(.55)}
+body.talking #mouth:before{opacity:0}
+body.talking #mouth:after{opacity:1;animation:talk .16s infinite alternate ease-in-out}
+@keyframes talk{from{transform:scaleY(.25)}to{transform:scaleY(.9)}}
 #zz{position:absolute;top:18%;right:22%;font-size:7vmin;font-weight:700;opacity:0}
 body.asleep #zz{animation:zz 2.4s infinite}
 @keyframes zz{0%{opacity:0;transform:translate(0,0)}40%{opacity:1}100%{opacity:0;transform:translate(4vmin,-8vmin)}}
@@ -64,11 +78,14 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </head>
 <body class="noclock">
 <div id="face">
-  <div id="eyes">
-    <div class="eye l"><div class="lid top"></div><div class="lid bot"></div></div>
-    <div class="eye r"><div class="lid top"></div><div class="lid bot"></div></div>
+  <div id="head">
+    <div id="eyes">
+      <div class="eye l"><i class="sp a"></i><i class="sp b"></i><div class="lid top"></div><div class="lid bot"></div></div>
+      <div class="eye r"><i class="sp a"></i><i class="sp b"></i><div class="lid top"></div><div class="lid bot"></div></div>
+      <div id="cheeks"><i></i><i></i></div>
+    </div>
+    <div id="mouth"></div>
   </div>
-  <div id="mouth"></div>
   <div id="say"></div>
   <div id="timer"></div>
   <div id="clock"></div>
@@ -86,6 +103,13 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <button id="bFull">Full screen</button>
   </div>
   <h3>Voice</h3>
+  <select id="style">
+    <option value="cute">Cute</option>
+    <option value="bubbly">Extra squeaky</option>
+    <option value="soft">Soft and calm</option>
+    <option value="normal">Normal</option>
+    <option value="beep">Beep talk (robot language, words shown on screen)</option>
+  </select>
   <select id="voice"></select>
   <button id="test">Test voice</button>
   <h3>Brain</h3>
@@ -103,11 +127,11 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const $=s=>document.querySelector(s), B=document.body, eyes=$('#eyes');
+const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
 const ALL=[...MOODS,'listening'];
-let S={eye:COLS[0],clock:false,sound:true,wake:false,voice:'',key:'',prov:'groq',name:''};
+let S={eye:COLS[0],clock:false,sound:true,wake:false,voice:'',key:'',prov:'groq',name:'',style:'cute'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('buddy2')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('buddy2',JSON.stringify(S))}catch(e){}};
 let hist=[];try{hist=JSON.parse(localStorage.getItem('buddyChat')||'[]')}catch(e){}
@@ -124,7 +148,7 @@ function apply(){
   $('#bSound').classList.toggle('on',S.sound);
   $('#bWake').classList.toggle('on',S.wake);
   $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
-  $('#key').value=S.key;$('#prov').value=S.prov;$('#name').value=S.name;
+  $('#key').value=S.key;$('#style').value=S.style;$('#prov').value=S.prov;$('#name').value=S.name;
 }
 $('#moods').innerHTML=MOODS.map(m=>`<button data-m="${m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('');
 function setMood(m,ms){
@@ -136,8 +160,8 @@ function setMood(m,ms){
 function blink(){
   if(asleep)return;
   const e=document.querySelectorAll('.eye');
-  e.forEach(x=>x.classList.add('shut'));
-  setTimeout(()=>e.forEach(x=>x.classList.remove('shut')),120);
+  e.forEach(x=>{x.classList.remove('shut');void x.offsetWidth;x.classList.add('shut')});
+  setTimeout(()=>e.forEach(x=>x.classList.remove('shut')),200);
 }
 function look(x,y){eyes.style.transform=`translate(${x}vmin,${y}vmin)`}
 let sayT;
@@ -171,8 +195,8 @@ function wake(){
       if(idle>90&&!mood)setMood('sleepy');
       if(Math.random()<.7)blink();
       if(Math.random()<.15)setTimeout(blink,250);
-      if(!dragging&&Math.random()<.5)look((Math.random()*2-1)*7,(Math.random()*2-1)*4);
-      else if(!dragging&&Math.random()<.5)look(0,0);
+      if(!dragging&&Math.random()<.35)look((Math.random()*2-1)*5,(Math.random()*2-1)*2.5);
+      else if(!dragging&&Math.random()<.4)look(0,0);
       if(!mood&&Math.random()<.04)setMood(Math.random()<.5?'happy':'wow',1500);
     }
   }
@@ -186,23 +210,48 @@ function wake(){
 
 /* ---------- speaking ---------- */
 const synth=window.speechSynthesis;
+const STYLES={cute:{pitch:1.75,rate:1.12},bubbly:{pitch:2,rate:1.22},soft:{pitch:1.3,rate:.95},normal:{pitch:1,rate:1}};
 function voices(){
   if(!synth)return;
-  const v=synth.getVoices();
-  $('#voice').innerHTML='<option value="">Default voice</option>'+v.map(x=>`<option value="${x.name.replace(/"/g,'&quot;')}">${x.name.replace(/</g,'&lt;')} (${x.lang})</option>`).join('');
+  const v=synth.getVoices().filter(x=>/^en/i.test(x.lang));
+  $('#voice').innerHTML='<option value="">Auto (best English voice)</option>'+v.map(x=>`<option value="${x.name.replace(/"/g,'&quot;')}">${x.name.replace(/</g,'&lt;')}</option>`).join('');
   $('#voice').value=S.voice;
 }
 if(synth){voices();synth.onvoiceschanged=voices}
+function pickVoice(){
+  const v=synth.getVoices();
+  return v.find(x=>x.name===S.voice)||v.find(x=>/en.US/i.test(x.lang)&&/google/i.test(x.name))||v.find(x=>/en.US/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang));
+}
+/* robot "beep talk": one chirp per syllable-ish chunk, like a little creature */
+function beepTalk(text){
+  return new Promise(res=>{
+    if(!ac){setTimeout(res,1500);return}
+    const scale=[523,587,659,784,880,988,1047];
+    const chunks=text.split(/\s+/).flatMap(w=>w.match(/.{1,3}/g)||[]).slice(0,60);
+    let t=ac.currentTime+.05;
+    chunks.forEach((c,i)=>{
+      const o=ac.createOscillator(),g=ac.createGain();
+      o.type='triangle';
+      const f=scale[(c.charCodeAt(0)+i)%scale.length]*(/[?]$/.test(text)&&i>chunks.length-3?1.25:1);
+      o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*1.12,t+.06);
+      g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.09,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.075);
+      o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.08);
+      t+=.085+(/[,.!?]$/.test(c)?.18:0);
+    });
+    setTimeout(res,(t-ac.currentTime)*1000+100);
+  });
+}
 function speak(text){
   return new Promise(res=>{
     caption(text);
-    if(!synth){setTimeout(()=>{$('#say').classList.remove('on');res()},2500);return}
+    B.classList.add('talking');
+    const done=()=>{B.classList.remove('talking');clearTimeout(sayT);sayT=setTimeout(()=>$('#say').classList.remove('on'),1800);res()};
+    if(S.style==='beep'||!synth){beepTalk(text).then(done);return}
     synth.cancel();
     const u=new SpeechSynthesisUtterance(text);
-    const v=synth.getVoices().find(x=>x.name===S.voice);if(v)u.voice=v;
-    u.pitch=1.4;u.rate=1.05;
-    B.classList.add('talking');
-    const done=()=>{B.classList.remove('talking');sayT=setTimeout(()=>$('#say').classList.remove('on'),1500);res()};
+    const v=pickVoice();if(v){u.voice=v;u.lang=v.lang}
+    const st=STYLES[S.style]||STYLES.cute;
+    u.pitch=st.pitch;u.rate=st.rate;
     u.onend=done;u.onerror=done;
     synth.speak(u);
   });
@@ -274,7 +323,7 @@ function local(t){
     if(/how are you/.test(s))return['happy',"I'm great! Ready to help."];
     if(/(your name|who are you)/.test(s))return['happy',"I'm your desk buddy!"];
     if(/(love you|good (boy|girl|bot))/.test(s))return['love','Aww, thank you!'];
-    return['thinking',"I don't have my brain yet. Add an API key in settings and I can answer anything."];
+    return['thinking',"Hmm, I don't know that yet. Give me a brain key in settings and I can answer anything!"];
   }
   return null;
 }
@@ -314,7 +363,7 @@ async function handle(text){
   busy=true;wake();caption('"'+text+'"');
   let res=local(text);
   if(!res){
-    setMood('thinking');look(5,-4);
+    setMood('thinking');look(4,-3);
     try{res=await ask(text)}
     catch(e){
       console.error(e);
@@ -338,7 +387,7 @@ face.addEventListener('pointerdown',e=>{
 face.addEventListener('pointermove',e=>{
   if(!down)return;
   if(Math.abs(e.clientX-down.x)+Math.abs(e.clientY-down.y)>12){dragging=true;clearTimeout(holdT)}
-  if(dragging){wake();look(((e.clientX/innerWidth)-.5)*18,((e.clientY/innerHeight)-.5)*14)}
+  if(dragging){wake();look(((e.clientX/innerWidth)-.5)*14,((e.clientY/innerHeight)-.5)*10)}
 });
 face.addEventListener('pointerup',()=>{
   clearTimeout(holdT);
@@ -360,7 +409,8 @@ $('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
 $('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else try{wakeRec.onend=null;wakeRec.abort()}catch(e){}};
 $('#bFull').onclick=goFull;
 $('#voice').onchange=e=>{S.voice=e.target.value;save()};
-$('#test').onclick=()=>speak('Hi! I am your desk buddy.');
+$('#style').onchange=e=>{S.style=e.target.value;save();speak('Hi! Do you like this voice?')};
+$('#test').onclick=()=>speak('Hi! I am your desk buddy. Nice to meet you!');
 $('#key').onchange=e=>{S.key=e.target.value.trim();save()};
 $('#prov').onchange=e=>{S.prov=e.target.value;save()};
 $('#name').onchange=e=>{S.name=e.target.value.trim();save()};
