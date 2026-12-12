@@ -71,6 +71,9 @@ button{font:inherit;cursor:pointer}
 .row button,#close,#test{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #444;background:#222;color:#eee}
 .row button.on{background:#eee;color:#111}
 .vlist{display:grid;gap:8px}
+#dl{display:grid;gap:6px;font-size:14px}#dl[hidden]{display:none}
+#dlbar{height:10px;border-radius:5px;background:#333;overflow:hidden}#dlbar i{display:block;height:100%;width:0;background:var(--eye);transition:width .3s}
+#dlbadge{position:absolute;top:5vmin;left:5vmin;font-size:clamp(13px,3.2vmin,18px);opacity:.75}
 .vlist button{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 14px;border-radius:12px;border:1px solid #444;background:#1b1b1b;color:#eee;text-align:left}
 .vlist button small{opacity:.6;display:block}
 .vlist button.on{border-color:var(--eye);background:#062a2e}
@@ -92,6 +95,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   </div>
   <div id="say"></div>
   <div id="timer"></div>
+  <div id="dlbadge"></div>
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
@@ -109,8 +113,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   </div>
   <h3>Voice: tap one to hear it, the last one you tap is used</h3>
   <div class="vlist" id="vlist"></div>
+  <div id="dl" hidden><div id="dlt">Getting voice ready...</div><div id="dlbar"><i></i></div></div>
   <div class="row"><button id="bSqueak">Extra cute (higher pitch)</button></div>
-  <p>The first 4 are natural AI voices that run free on your phone. Picking one downloads its brain (about 90 MB, once), so use Wi-Fi. Natural voices take a few seconds to start talking.</p>
+  <p>The first 4 are natural AI voices that run free on your phone. All 4 share one voice download (about 90 MB, only once, so use Wi-Fi). After that, switching voices is instant. Natural voices take a few seconds to start talking.</p>
   <h3>Brain</h3>
   <select id="prov">
     <option value="gemini">Google Gemini (free)</option>
@@ -233,8 +238,10 @@ function ttsWorker(){
   ttsW=new Worker('tts-worker.js',{type:'module'});
   ttsW.onmessage=e=>{
     const m=e.data,j=ttsJobs[m.id];
-    if(m.type==='progress'){caption(`Downloading my voice... ${m.pct}%`);return}
-    if(m.type==='ready'||!j)return;
+    if(m.type==='progress'){dlShow(`Downloading voice: ${m.pct}%`,m.pct);return}
+    if(m.type==='loading'){dlShow('Getting voice ready...',0);return}
+    if(m.type==='ready'){dlShow('Voice ready!',100);setTimeout(()=>{$('#dl').hidden=true;$('#dlbadge').textContent=''},2500);return}
+    if(!j)return;
     if(m.type==='chunk'){
       const buf=ac.createBuffer(1,m.audio.length,m.sr);buf.copyToChannel(m.audio,0);
       const src=ac.createBufferSource();src.buffer=buf;src.playbackRate.value=j.rate;
@@ -250,6 +257,7 @@ function ttsWorker(){
   ttsW.onerror=()=>{for(const k in ttsJobs){ttsJobs[k].rej(new Error('worker'));delete ttsJobs[k]}ttsW=null};
   return ttsW;
 }
+function dlShow(t,pct){$('#dl').hidden=false;$('#dlt').textContent=t;$('#dlbar i').style.width=pct+'%';$('#dlbadge').textContent=t}
 function kokoro(text,voice){
   return new Promise((res,rej)=>{
     if(!ac){rej(new Error('no audio'));return}
@@ -569,6 +577,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){keepAwake
 $('#gate').addEventListener('click',()=>{
   try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
   goFull();keepAwake();
+  if(S.v.startsWith('k:'))ttsWorker().postMessage({id:0,text:''});
   $('#gate').remove();last=Date.now();setMood('happy',1400);beep(SND.wake);
   startWake();
 });

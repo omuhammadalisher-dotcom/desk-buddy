@@ -3,9 +3,11 @@ import { KokoroTTS } from 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kok
 let ttsP;
 function load(){
   if(!ttsP){
+    postMessage({type:'loading'});
+    let lastPct=-1;
     ttsP=KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{
       dtype:'q8',device:'wasm',
-      progress_callback:p=>{if(p.status==='progress'&&p.total>5e6)postMessage({type:'progress',pct:Math.round(p.progress)})}
+      progress_callback:p=>{if(p.status==='progress'&&p.total>5e6){const pct=Math.floor(p.progress);if(pct!==lastPct){lastPct=pct;postMessage({type:'progress',pct})}}}
     }).then(t=>{postMessage({type:'ready'});return t});
     ttsP.catch(()=>{ttsP=null});
   }
