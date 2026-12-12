@@ -82,5 +82,14 @@
   "resolves": [
    "accessor(y|ies)|signature (chirp|look)"
   ]
+ },
+ {
+  "v": "v53",
+  "new": [
+   "hand gestures on the phone camera: wave hi, thumbs up or down for yes or no, palm up to stop me talking, peace sign and the I-love-you sign"
+  ],
+  "resolves": [
+   "hand gestures?|thumbs? up|wave to"
+  ]
  }
 ]
