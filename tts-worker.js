@@ -16,7 +16,11 @@ onmessage=async e=>{
   try{
     const tts=await load();
     if(!text){postMessage({type:'done',id});return}
-    for await (const {audio} of tts.stream(text,{voice,speed})){
+    // one sentence at a time, so the first one can start playing while the rest is made
+    const parts=text.match(/[^.!?]+[.!?]*\s*/g)||[text];
+    for(const part of parts){
+      if(!part.trim())continue;
+      const audio=await tts.generate(part.trim(),{voice,speed});
       const a=audio.audio;
       postMessage({type:'chunk',id,audio:a,sr:audio.sampling_rate},[a.buffer]);
     }
