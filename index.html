@@ -215,9 +215,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v56</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v57</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v56</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v57</small></h2>
   <h3>Lila's look</h3>
   <div class="row" id="look"></div>
   <div class="row"><button id="bLash">Lila eyes (little lashes)</button><button id="bChirp">Signature chirp</button></div>
@@ -268,7 +268,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <input id="city" autocomplete="off" placeholder="My city, for weather (e.g. Tokyo)">
   <div class="row"><button id="bEyes">Eyes that see you (camera)</button><button id="bGest">Hand gestures</button></div>
   <p id="gstat"></p>
-  <div class="row"><button id="bFaceRec">Know it's me (face)</button><button id="bEnroll">Remember my face</button><button id="bForgetFace">Forget my face</button></div>
+  <div class="row"><button id="bFaceRec">Know it's me (face)</button><button id="bEnroll">Remember my face</button><button id="bForgetFace">Forget my face</button><button id="bWho">Who am I? (test)</button></div>
   <p id="fstat"></p>
   <p>Hand gestures (needs the camera eyes): wave to say hi or wake me from a nap, thumbs up or down for yes or no, hold your palm up to stop me talking, peace sign, and the I-love-you sign. They are worked out on this phone, nothing is sent anywhere.</p>
   <p>The camera only spots where your face is so I can look at you and say hi. Video never leaves the phone and nothing is saved.</p>
@@ -299,7 +299,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v56';
+const VER='v57';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -420,7 +420,7 @@ async function briefing(){
   setMood('');busy=false;last=Date.now();setTimeout(startWake,350);
 }
 /* ---------- eyes that see you: on-device face tracking ---------- */
-let eyesErr='',vis=null,eyesOn=false,faceDet=null,camStream=null,eyesT=null,faceSeen=false,lastFace=0,absentSince=Date.now();
+let visMs=0,eyesErr='',vis=null,eyesOn=false,faceDet=null,camStream=null,eyesT=null,faceSeen=false,lastFace=0,absentSince=Date.now();
 async function startEyes(){
   if(eyesOn)return;eyesOn=true;eyesErr='';
   try{
@@ -434,9 +434,19 @@ async function startEyes(){
     }
     log('eyes on');if(S.gestures)loadGestures();
     if(S.faceRec)loadFaceRec();
-    const loop=()=>{if(!eyesOn)return;eyesTick(v);gestMaybe(v);if(faceRecReady()&&faceSeen&&Date.now()-who.at>120e3)recognize(v);const gone=Date.now()-(lastFace||Date.now());eyesT=setTimeout(loop,saver()?(faceSeen?900:2000):faceSeen?220:gone>3e5?2000:650)};loop();
+    /* one camera job per tick (face OR hands), and slow right down while someone is talking, so listening never stutters */
+    let tick=0;
+    const loop=()=>{if(!eyesOn)return;const t0=performance.now(),talk=audioBusy();
+      tick++;if(!S.gestures||!gestRec||tick%2||!faceSeen&&Date.now()-lastFace>15000)eyesTick(v);else gestMaybe(v);
+      visMs=visMs*.85+(performance.now()-t0)*.15;
+      if(faceRecReady()&&faceSeen&&Date.now()-who.at>120e3&&!talk)recognize(v);
+      const gone=Date.now()-(lastFace||Date.now());
+      let next=saver()?(faceSeen?900:2000):faceSeen?220:gone>3e5?2000:650;
+      if(talk)next=Math.max(next,S.gestures?300:700);if(visMs>70)next+=200;
+      eyesT=setTimeout(loop,next)};loop();
   }catch(e){log('camera failed:',e.message);eyesErr=e.name+': '+e.message;eyesOn=false;S.eyes=false;save();apply();caption("I couldn't open the camera.",2500)}
 }
+function audioBusy(){try{return listening||!!(ac&&ac.currentTime<playEnd)||!!(lv&&lv.userAt&&Date.now()-lv.userAt<3000)}catch(e){return false}}
 /* hand gestures: Google's MediaPipe gesture model runs ON THE PHONE (nothing is sent anywhere), only while your face is in view */
 let gStat={state:'off',deleg:'',err:'',frames:0,errs:0,hands:0,lastHand:0,last:'',lastAt:0},gestRec=null,gestLoading=false,gHist=[],gHold={n:'',t:0},gLast={},gAt=0;
 async function loadGestures(){
@@ -448,7 +458,7 @@ async function loadGestures(){
 }
 function gestMaybe(v){
   const now=Date.now();
-  if(!S.gestures||!gestRec||saver()||now-gAt<(gHist.length?200:330)||now-lastFace>15000||v.readyState<2)return;gAt=now;
+  if(!S.gestures||!gestRec||saver()||now-gAt<150||now-lastFace>15000||v.readyState<2)return;gAt=now;
   let r;try{r=gestRec.recognizeForVideo(v,performance.now());gStat.frames++}catch(e){gStat.errs++;gStat.err=e.message;return}
   const g=r.gestures&&r.gestures[0]&&r.gestures[0][0],n=g&&g.score>.55?g.categoryName:'None';
   if(r.landmarks&&r.landmarks.length){gStat.hands++;gStat.lastHand=now;B.classList.add('handseen');clearTimeout(gestMaybe.t);gestMaybe.t=setTimeout(()=>B.classList.remove('handseen'),700)}
@@ -460,7 +470,7 @@ function gestMaybe(v){
   else gHist=[];
   if(n!==gHold.n){gHold={n,t:now};return}
   const held=now-gHold.t,talking=ac&&ac.currentTime<playEnd;
-  const k=n==='Thumb_Up'&&held>450?'yes':n==='Thumb_Down'&&held>450?'no':n==='Victory'&&held>450?'peace':n==='ILoveYou'&&held>450?'love':n==='Open_Palm'&&held>800&&talking?'hush':'';
+  const k=n==='Thumb_Up'&&held>280?'yes':n==='Thumb_Down'&&held>280?'no':n==='Victory'&&held>280?'peace':n==='ILoveYou'&&held>280?'love':n==='Open_Palm'&&held>800&&talking?'hush':'';
   if(k){gHold.t=now+4000;gesture(k)}
 }
 function gSay(t){if(!isLive())return;if(lv&&lv.ready)liveText(t);else startLive(t)}
@@ -495,12 +505,22 @@ function recognize(v,fresh){
   who.busy=(async()=>{try{
     const vec=await faceVec(v);if(!vec)return who.known;
     const F=FACE(),dist=Math.min(...F.samples.map(s=>Math.hypot(...s.map((x,i)=>x-vec[i]))));
-    const known=dist<.5,was=who.known;who={known,at:Date.now(),dist,busy:null};log('face:',known?'owner':'stranger',dist.toFixed(2));
+    let known=dist<.5;const was=who.known;
+    /* one bad look (light, angle) isn't enough: only call it a stranger after two misses in a row */
+    faceMiss=known?0:faceMiss+1;if(!known&&faceMiss<2&&was!==false){who.at=Date.now()-110e3;log('face: unsure',dist.toFixed(2));return null}
+    who={known,at:Date.now(),dist,busy:null};log('face:',known?'owner':'stranger',dist.toFixed(2));
     setStranger(!known,was);return known;
   }catch(e){log('face check failed',e.message);return who.known}finally{who.busy=null}})();
   return who.busy;
 }
-let stranger=false;
+async function whoNow(){
+  const v=$('#cam');let best=null;
+  for(let i=0;i<4;i++){try{const vec=await faceVec(v);if(vec){const F=FACE();const d=Math.min(...F.samples.map(s=>Math.hypot(...s.map((x,j)=>x-vec[j]))));if(best==null||d<best)best=d}}catch(e){}await new Promise(r=>setTimeout(r,250))}
+  if(best==null)return{known:null,text:"I couldn't find a face. Look straight at the phone in good light."};
+  const known=best<.5;who={known,at:Date.now(),dist:best,busy:null};setStranger(!known,null);
+  return{known,text:known?`✅ That's you! Match score ${best.toFixed(2)} (under 0.50 means you; the lower the surer).`:`❌ I don't think that's you. Score ${best.toFixed(2)} (needs to be under 0.50). Try better light, or tap Remember my face again.`};
+}
+let stranger=false,faceMiss=0;
 function setStranger(on,was){
   if(on===stranger)return;stranger=on;
   if(!lv||!lv.ready)return;
@@ -1255,6 +1275,7 @@ const LIVE_TOOLS=[{functionDeclarations:[
   {name:'set_plan',description:"Save today's plan once you agree on it.",parameters:{type:'OBJECT',properties:{plan:{type:'STRING'}},required:['plan']}},
   {name:'add_journal_note',description:'Save a one-line journal note about their day.',parameters:{type:'OBJECT',properties:{note:{type:'STRING'}},required:['note']}},
   {name:'remember_my_face',description:'When they ask you to learn or remember their face. Takes about 5 seconds: ask them to look at the phone first, then call it. Only for the owner.',parameters:{type:'OBJECT',properties:{}}},
+  {name:'check_face',description:'When they ask who they are, whether you recognise them, or to test face recognition: check the face in front of the camera right now.',parameters:{type:'OBJECT',properties:{}}},
   {name:'forget_my_face',description:'Delete the saved face, when they ask.',parameters:{type:'OBJECT',properties:{}}},
   {name:'get_time',description:'Get the exact current local date, day, time and time zone. Call it whenever time, day, date or part of day matters (greetings, plans, how long until something).',parameters:{type:'OBJECT',properties:{}}},
   {name:'claude_request_done',description:'Cross off one of their saved requests for Claude, when they say it was built, fixed or should be deleted.',parameters:{type:'OBJECT',properties:{words:{type:'STRING',description:'Words from the request'}},required:['words']}},
@@ -1440,6 +1461,7 @@ async function onLiveTools(me,tc){
       else if(f.name==='save_journal_entry'){memTag('note','Evening check-in: '+(a.entry||''));result='Saved to the journal'+(S.nurl?' and Notion.':'.')}
       else if(f.name==='claude_request_done'){const L=MEM.claude||[],i=fuzzy(L,a.words||'',x=>x.t);if(i<0)result='No saved request matches that.';else{const c=L.splice(i,1)[0];MEM.built=(MEM.built||[]).concat({t:c.t.replace(/^[\s\S]*?What I asked for:\s*/,'').split('\n')[0].slice(0,140),v:'by hand',at:Date.now()}).slice(-30);saveMem();result='Crossed off: '+c.t.slice(0,80)}}
       else if(f.name==='remember_my_face'){if(stranger)result='Not allowed: the person in front of you is not recognised as the owner. Only the owner can do this from settings.';else{working(true);try{result=await enrollFace()}finally{working(false)}}}
+      else if(f.name==='check_face'){if(!FACE())result='No face is saved yet; they can say remember my face.';else if(!eyesOn)result='The camera eyes are off.';else{if(!faceapi){S.faceRec=true;save();await loadFaceRec()}const r=await whoNow();result=r.text+' Tell them this honestly, including the score.'}}
       else if(f.name==='forget_my_face'){if(stranger)result='Not allowed right now: you do not recognise this person as the owner.';else{localStorage.removeItem('buddyFace');who.known=null;stranger=false;result='Deleted the saved face.'}}
       else if(f.name==='get_time')result=nowText();
       else if(f.name==='rhythm')result=rhythmTool(a);
@@ -1714,10 +1736,10 @@ $('#rWater').onchange=e=>{const v=Math.round(+e.target.value);if(v>=15&&v<=480){
 $('#rJour').onchange=e=>{if(hm(e.target.value)!=null)rhSet('jTime',e.target.value)};
 $('#rQf').onchange=e=>{if(hm(e.target.value)!=null)rhSet('qFrom',e.target.value)};$('#rQt').onchange=e=>{if(hm(e.target.value)!=null)rhSet('qTo',e.target.value)};
 $('#tBrk').onclick=()=>{closeSet();setTimeout(()=>nudge('break'),600)};$('#tWater').onclick=()=>{closeSet();setTimeout(()=>nudge('water'),600)};$('#tJour').onclick=()=>{closeSet();setTimeout(()=>nudge('journal'),600)};
-function renderFace(){const el=$('#fstat');if(!el)return;const F=FACE();
+function renderFace(){const el=$('#fstat');if(!el||Date.now()-(renderFace.hold||0)<10000)return;const F=FACE();
   el.textContent=`Face: ${F?'saved ('+F.samples.length+' looks, numbers only, on this phone)':'not saved yet'}${S.faceRec?(faceapi?' · model ready':frLoading?' · loading model':frErr?' · model error: '+frErr.slice(0,60):''):' · recognising is off'}${who.at?` · last check: ${who.known?'you':'not you'} (${who.dist.toFixed(2)}, under 0.50 = you) ${Math.round((Date.now()-who.at)/1000)}s ago`:''}`}
 function renderGest(){const el=$('#gstat');if(!el)return;const ago=t=>t?Math.round((Date.now()-t)/1000)+'s ago':'never';
-  el.textContent=!S.gestures?'Gestures are off.':!S.eyes||!eyesOn?`Gestures can't run because the camera eyes are off${eyesErr?' (camera error: '+eyesErr.slice(0,80)+')':''}${asleepByUser?' while I sleep':''}. Turn on "Eyes that see you".`:`Gestures: ${gStat.state}${gStat.deleg?' ('+gStat.deleg+')':''}${gStat.err?' · error: '+gStat.err.slice(0,60):''} · checks: ${gStat.frames} · hand last seen: ${ago(gStat.lastHand)} · last gesture: ${gStat.last||'none'} ${gStat.last?ago(gStat.lastAt):''}${!faceSeen?' · (I only look for hands while I can see your face)':''}`}
+  el.textContent=!S.gestures?'Gestures are off.':!S.eyes||!eyesOn?`Gestures can't run because the camera eyes are off${eyesErr?' (camera error: '+eyesErr.slice(0,80)+')':''}${asleepByUser?' while I sleep':''}. Turn on "Eyes that see you".`:`Gestures: ${gStat.state}${gStat.deleg?' ('+gStat.deleg+')':''}${gStat.err?' · error: '+gStat.err.slice(0,60):''} · checks: ${gStat.frames} · hand last seen: ${ago(gStat.lastHand)} · last gesture: ${gStat.last||'none'} ${gStat.last?ago(gStat.lastAt):''} · camera work: ${Math.round(visMs)} ms per check${visMs>70?' (heavy, slowing down)':''}${!faceSeen?' · (I only look for hands while I can see your face)':''}`}
 setInterval(()=>{if($('#set').classList.contains('open')){renderRhythm();renderGest();renderFace()}},2000);
 $('#focusApps').onchange=e=>{S.focusApps=e.target.value.trim()||FOCUS_DEF;save();e.target.value=S.focusApps};
 $('#jcode').onchange=e=>{S.jcode=e.target.value.trim().toUpperCase();save();$('#jtest').click()};
@@ -1741,6 +1763,9 @@ $('#bFull').onclick=goFull;
 $('#city').onchange=e=>{S.city=e.target.value.trim();S.geo=null;wx=null;save();weather().then(w=>caption(w?w.split('. Today')[0]:"I couldn't find that city.",3000))};
 $('#bFaceRec').onclick=async()=>{S.faceRec=!S.faceRec;save();apply();if(S.faceRec){if(!S.eyes){S.eyes=true;save();apply()}await startEyes();loadFaceRec()}else{stranger=false}renderFace()};
 $('#bEnroll').onclick=async()=>{$('#fstat').textContent='Look at the phone for about 5 seconds...';if(!S.eyes){S.eyes=true;save();apply()}await startEyes();$('#fstat').textContent=await enrollFace();setTimeout(renderFace,4000)};
+$('#bWho').onclick=async()=>{const el=$('#fstat');if(!FACE()){el.textContent='No face saved yet. Tap Remember my face first.';return}
+  if(!eyesOn){el.textContent='Turn on the camera eyes first.';return}if(!faceapi){el.textContent='Loading the face model...';S.faceRec=true;save();apply();await loadFaceRec()}
+  el.textContent='Checking... look at the phone.';renderFace.hold=Date.now();const r=await whoNow();renderFace.hold=Date.now();el.textContent=r.text;chirp(r.known?2:1);setMood(r.known?'happy':r.known===false?'wow':'thinking',2000)};
 $('#bForgetFace').onclick=()=>{localStorage.removeItem('buddyFace');who.known=null;stranger=false;renderFace()};
 $('#bGest').onclick=async()=>{S.gestures=!S.gestures;save();apply();if(S.gestures){if(!S.eyes){S.eyes=true;save();apply()}await startEyes();loadGestures()}renderGest()};
 $('#bEyes').onclick=async()=>{S.eyes=!S.eyes;save();apply();if(S.eyes)await startEyes();else stopEyes();renderGest()};
