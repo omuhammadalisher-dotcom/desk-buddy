@@ -165,5 +165,15 @@
   "resolves": [
    "volume|lock (my )?(pc|computer)|open (any|other|more) apps?|mood|how (i|I) feel|check(s)? in on me"
   ]
+ },
+ {
+  "v": "v64",
+  "new": [
+   "the camera now switches off while I'm not on screen (saves battery and privacy) and comes back when you return",
+   "if my eyes fail to download on a weak connection, I turn the camera off right away and try again a minute later instead of giving up",
+   "no more fake 'welcome back' after you switch apps on the phone",
+   "moods and focus rounds also work if live talk is down and I'm using my backup brain"
+  ],
+  "resolves": []
  }
 ]

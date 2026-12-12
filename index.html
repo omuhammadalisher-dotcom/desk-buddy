@@ -222,9 +222,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v63</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v64</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v63</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v64</small></h2>
   <h3>Lila's look</h3>
   <div class="row" id="look"></div>
   <div class="row"><button id="bLash">Lila eyes (little lashes)</button><button id="bChirp">Signature chirp</button></div>
@@ -309,7 +309,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v63';
+const VER='v64';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -441,6 +441,7 @@ async function briefing(){
 }
 /* ---------- eyes that see you: on-device face tracking ---------- */
 let visMs=0,eyesErr='',vis=null,eyesOn=false,faceDet=null,camStream=null,eyesT=null,faceSeen=false,lastFace=0,absentSince=Date.now();
+let eyesRetry=0,eyesSince=0;
 async function startEyes(){
   if(eyesOn)return;eyesOn=true;eyesErr='';
   try{
@@ -453,7 +454,7 @@ async function startEyes(){
       vis={FilesetResolver,fs};
       faceDet=await FaceDetector.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',delegate:'CPU'},runningMode:'VIDEO',minDetectionConfidence:.6});
     }
-    log('eyes on');if(S.gestures)loadGestures();
+    log('eyes on');eyesRetry=0;eyesSince=Date.now();if(S.gestures)loadGestures();
     if(S.faceRec)loadFaceRec();
     /* one camera job per tick (face OR hands), and slow right down while someone is talking, so listening never stutters */
     let tick=0;
@@ -465,7 +466,12 @@ async function startEyes(){
       let next=saver()?(faceSeen?900:2000):faceSeen?220:gone>3e5?2000:650;
       if(talk)next=Math.max(next,S.gestures?300:700);if(visMs>70)next+=200;
       eyesT=setTimeout(loop,next)};loop();
-  }catch(e){log('camera failed:',e.message);eyesErr=e.name+': '+e.message;eyesOn=false;S.eyes=false;save();apply();caption("I couldn't open the camera.",2500)}
+  }catch(e){log('camera failed:',e.message);eyesErr=e.name+': '+e.message;eyesOn=false;
+    /* never leave the camera running in the background if the face finder didn't load */
+    try{if(camStream)camStream.getTracks().forEach(t=>t.stop())}catch(x){}camStream=null;clearTimeout(eyesT);
+    /* a download hiccup (weak hotspot) is worth one more try in a minute; a refused camera is not */
+    if(/NotAllowed|NotFound|NotReadable|Overconstrained/.test(e.name)||eyesRetry>=2){S.eyes=false;save();apply();caption("I couldn't open the camera.",2500)}
+    else{eyesRetry++;caption("My eyes didn't load, trying again in a minute.",2500);setTimeout(()=>{if(S.eyes&&!eyesOn&&!document.hidden&&!asleepByUser)startEyes()},60e3)}}
 }
 function audioBusy(){try{return listening||!!(ac&&ac.currentTime<playEnd)||!!(lv&&lv.userAt&&Date.now()-lv.userAt<3000)}catch(e){return false}}
 /* hand gestures: Google's MediaPipe gesture model runs ON THE PHONE (nothing is sent anywhere), only while your face is in view */
@@ -938,7 +944,7 @@ async function startFeel(){
   try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission()}catch(e){}
   window.addEventListener('devicemotion',onMotion);
 }
-function stopEyes(){eyesOn=false;B.classList.remove('tracking');clearTimeout(eyesT);if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;faceSeen=false}
+function stopEyes(){if(faceSeen)absentSince=lastFace;eyesOn=false;B.classList.remove('tracking');clearTimeout(eyesT);if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;faceSeen=false}
 let ex=0,ey=0,sleepyShown=false;
 function eyesTick(v){
   if(!faceDet||v.readyState<2||document.hidden)return;
@@ -981,7 +987,7 @@ function memPrompt(){
   const plan=MEM.plan&&MEM.plan.d===today()?MEM.plan.t:'(no plan yet today)';
   const notes=MEM.notes.slice(-12).map(n=>n.d+': '+n.t).join('\n')||'(none)';
   const facts=MEM.facts.map(f=>'- '+f).join('\n')||'(nothing yet)';
-  return `\n\nYou are also the user's second brain. What you know about them:\n${facts}\nToday's plan: ${plan}\nOpen to-dos:\n${open}\nDone in the last day:\n${doneToday}\nRecent journal notes:\n${notes}\nHow their week has felt (moods they shared, kept on this phone): ${moodWeek()}\n\nKeep this up to date with silent tags placed after your spoken words (never read tags aloud or mention them):\n[remember: short fact] for lasting things worth knowing (preferences, people, goals, routines, important dates). [forget: words from a fact] when they ask you to forget it or it is no longer true.\n[todo: task] to add a task, [done: words from a task] when they finish it.\n[plan: short summary] when you agree on today's plan.\n[note: one line] for notable things about their day.\n[claude: a clear, complete request written for Claude, with every detail they gave] when they want Claude to do something: \"ask Claude to...\", \"tell Claude...\", \"save this for Claude\", \"you do it\" or \"we need to build...\" for coding, building, research or other big work you can't do yourself. Then just say a short line like \"Saved it for Claude!\". If they only say \"save it for later\" about an everyday task, use [todo:] instead.\n${S.nurl?`\nYou can use the user's Notion. Pages you can open: ${notionIndex&&notionIndex.length?notionIndex.join(' | '):'(unknown, search to find them)'}. To look something up, end your reply with [notion_read: exact page title] (you may use several read tags at once) or [notion_search: words]; [notion_search: ] with nothing lists every page. For broad questions like what is in my Notion, read the most relevant pages straight away instead of only the Buddy page. You will get the results and then answer, so say only one short line like \"Let me check Notion\" first. Your plans, to-dos and journal notes are saved to their Notion Buddy page automatically. To save anything else there use [notion_save: text].`:''}\nUse their plan, to-dos and notes to actually help: suggest what to do next, check in on goals, keep them on track. Never invent facts about them.`;
+  return `\n\nYou are also the user's second brain. What you know about them:\n${facts}\nToday's plan: ${plan}\nOpen to-dos:\n${open}\nDone in the last day:\n${doneToday}\nRecent journal notes:\n${notes}\nHow their week has felt (moods they shared, kept on this phone): ${moodWeek()}\n\nKeep this up to date with silent tags placed after your spoken words (never read tags aloud or mention them):\n[remember: short fact] for lasting things worth knowing (preferences, people, goals, routines, important dates). [forget: words from a fact] when they ask you to forget it or it is no longer true.\n[todo: task] to add a task, [done: words from a task] when they finish it.\n[plan: short summary] when you agree on today's plan.\n[note: one line] for notable things about their day.\n[mood: 1-5 word | why] when they tell you how they feel (1 awful, 5 great), e.g. [mood: 2 stressed | exam tomorrow]. Moods stay on this phone; use their week of moods kindly.\n[pomodoro: start 25] to start focus rounds (25 minutes focus, 5 minute breaks) when they want to focus, [pomodoro: stop] to end them.\n[claude: a clear, complete request written for Claude, with every detail they gave] when they want Claude to do something: \"ask Claude to...\", \"tell Claude...\", \"save this for Claude\", \"you do it\" or \"we need to build...\" for coding, building, research or other big work you can't do yourself. Then just say a short line like \"Saved it for Claude!\". If they only say \"save it for later\" about an everyday task, use [todo:] instead.\n${S.nurl?`\nYou can use the user's Notion. Pages you can open: ${notionIndex&&notionIndex.length?notionIndex.join(' | '):'(unknown, search to find them)'}. To look something up, end your reply with [notion_read: exact page title] (you may use several read tags at once) or [notion_search: words]; [notion_search: ] with nothing lists every page. For broad questions like what is in my Notion, read the most relevant pages straight away instead of only the Buddy page. You will get the results and then answer, so say only one short line like \"Let me check Notion\" first. Your plans, to-dos and journal notes are saved to their Notion Buddy page automatically. To save anything else there use [notion_save: text].`:''}\nUse their plan, to-dos and notes to actually help: suggest what to do next, check in on goals, keep them on track. Never invent facts about them.`;
 }
 const saveHist=()=>{hist=hist.slice(-30);try{localStorage.setItem('buddyChat',JSON.stringify(hist))}catch(e){}};
 
@@ -992,7 +998,8 @@ function goSleep(){
   asleepByUser=true;stopDance();stopLive();stopWake();ear(false);stopEyes();
   setTimeout(()=>{asleep=true;setMood('');look(0,3);B.classList.add('asleep');beep(SND.sleep);if(S.sleepEar)startWake()},300);
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.eyes&&!eyesOn&&!asleepByUser)startEyes()});
+/* battery + privacy: the camera only runs while Lila is on screen */
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(eyesOn&&!watchStream){stopEyes();log('eyes paused while hidden')}}else if(S.eyes&&!eyesOn&&!asleepByUser)startEyes()});
 function wakeUp(){
   asleepByUser=false;wake();setMood('happy',1200);last=Date.now();if(S.eyes)startEyes();
   if(isLive())startLive();else startWake();
@@ -1684,7 +1691,7 @@ function pomoDraw(){
 function pomoTick(){
   if(!P.on)return;const now=Date.now(),camOn=!!(S.eyes&&eyesOn);P.lastT=now;
   if(P.phase==='focus'){
-    if(camOn&&!faceSeen&&lastFace&&now-lastFace>60e3&&!P.awayAt){P.awayAt=lastFace;P.trips++;setMood('sad',3000);log('pomodoro: you left mid-focus')}
+    if(camOn&&!faceSeen&&lastFace&&now-lastFace>60e3&&now-eyesSince>60e3&&!P.awayAt){P.awayAt=lastFace;P.trips++;setMood('sad',3000);log('pomodoro: you left mid-focus')}
     if(P.awayAt&&!P.paused&&now-P.awayAt>10*60e3){pomoPause();P.awayPaused=true;log('pomodoro: paused, away 10 min')}
     if(P.awayAt&&faceSeen){
       const mins=Math.max(1,Math.round((now-P.awayAt)/60e3)),wasP=P.awayPaused;P.awayAt=0;if(wasP)pomoResume();
@@ -1806,6 +1813,8 @@ It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'nu
     full+=piece;buf+=piece;
     buf=buf.replace(/\[timer:\s*(\d+)\]/g,(_,x)=>{setTimer(+x);return''});
     buf=buf.replace(/\[(remember|forget|todo|done|plan|note|claude):([^\]]*)\]/gi,(_,k,v)=>{memTag(k.toLowerCase(),v);return''});
+    buf=buf.replace(/\[mood:\s*([1-5])\s*([^\]]*)\]/gi,(_,n,w)=>{const p=w.split('|');moodLog(p[0].trim()||'ok',+n,(p[1]||'').trim());return''});
+    buf=buf.replace(/\[pomodoro:\s*(start|stop)\s*(\d*)\]/gi,(_,k,n)=>{if(k.toLowerCase()==='start')pomoStart({focus_minutes:+n||25});else pomoStop();return''});
     buf=buf.replace(/\[notion_(search|read|save):([^\]]*)\]/gi,(_,k,v)=>{tools.push([k.toLowerCase(),v.trim()]);return''});
     if(!started){
       const m=buf.match(/^\s*\[(\w+)\]\s*/);
@@ -2025,9 +2034,10 @@ $('#gate').addEventListener('click',()=>{
   beep([[300,.08],[450,.08],[600,.08],[900,.16]]);setTimeout(()=>{setMood('happy',1400);beep(SND.happy)},1300);
   if(isLive())startLive();else startWake();
 });
-window.buddyTest=t=>handle(t);window.buddyNudge=k=>nudge(k);window.buddyRhTick=()=>rhTick();window.buddyRhythm=()=>({R,pcAct,status:rhStatus()});window.buddyDesk=ms=>{R.lastPresent=Date.now();R.since=Date.now()-ms};window.buddyAway=ms=>{absentSince=Date.now()-ms};window.buddyPomo=()=>({P,status:pomoStatus()});window.buddyDay=()=>({DAYS,stats:dayStats(),week:weekRecap()});window.buddyMood=()=>({moods:MEM.moods,week:moodWeek(),low:moodLowRecent()});window.buddyFaceAgo=ms=>{lastFace=Date.now()-ms};
+window.buddyTest=t=>handle(t);window.buddyNudge=k=>nudge(k);window.buddyRhTick=()=>rhTick();window.buddyRhythm=()=>({R,pcAct,status:rhStatus()});window.buddyDesk=ms=>{R.lastPresent=Date.now();R.since=Date.now()-ms};window.buddyAway=ms=>{absentSince=Date.now()-ms};window.buddyPomo=()=>({P,status:pomoStatus()});window.buddyDay=()=>({DAYS,stats:dayStats(),week:weekRecap()});window.buddyMood=()=>({moods:MEM.moods,week:moodWeek(),low:moodLowRecent()});window.buddyFaceAgo=ms=>{lastFace=Date.now()-ms;eyesSince=Date.now()-ms};
 /* auto-update: check for a new version every 2 minutes and reload when the buddy is idle */
 async function checkUpdate(){
+  if(document.hidden)return;
   try{
     const j=await (await fetch('version.json?t='+Date.now(),{cache:'no-store'})).json();
     if(j.v&&j.v!==VER){
