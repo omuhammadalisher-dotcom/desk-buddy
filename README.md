@@ -31,3 +31,9 @@ Only a fixed list of actions can run, commands are signed with your code, and sl
 
 ## Daily rhythm (v43)
 Lila gently reminds you to take a break (after 50 min at the desk), drink water (every 90 min) and does an evening check-in at 21:00 that is saved to your journal and Notion. Change the times, quiet hours or turn each one off in settings under Daily rhythm, or just ask Lila. Break and water nudges need "Eyes that see you" or Jarvis so Lila knows you're at the desk. To let Lila see when you're coding, run the Jarvis setup line on your PC again once (it only shares the name of the app in front and how long since you last typed or moved the mouse).
+
+## More Jarvis (v44)
+Run the Jarvis setup line on your PC again once to get these:
+- **"What's on my screen?"** Lila asks the PC for ONE screenshot, only when you ask. It's shrunk and encrypted on the PC with your pairing code (AES + HMAC), so the ntfy.sh relay only holds scrambled bytes and deletes them within 3 hours. The phone decrypts it and Google Gemini reads it. A blue "Looking at your PC screen" badge shows. Turn it off in settings under Jarvis.
+- **Focus mode:** "focus for 45 minutes with lo-fi". Lila asks first, then closes apps from your focus list (only apps on a fixed safe list, closed like clicking X so unsaved work prompts you), plays lo-fi on YouTube and sets a timer. Nudges pause while you focus. She can't close single browser tabs or block websites.
+- **Recent projects:** "what was I working on?" / "open desk-buddy". Reads VS Code's own recent-folders list and only opens folders on it.

@@ -1,6 +1,7 @@
 # Desk Buddy - Jarvis PC helper
-# Lets your desk buddy open apps and websites, start your coding setup, control media/volume and lock this PC.
-# Safety: only the fixed list of actions below can run (no typing, no files, no shell commands),
+# Lets your desk buddy open apps, websites and recent VS Code folders, start your coding setup, control media/volume,
+# lock this PC, close distraction apps from a fixed list, and take one screenshot when you ask.
+# Safety: only the fixed list of actions below can run (no typing, no file access beyond VS Code's recent list, no shell commands),
 # every command must be signed with your pairing code, and sleep/shutdown/restart need a "yes" first.
 # Commands travel through ntfy.sh (a free message relay) on a secret channel made from your pairing code.
 
@@ -65,6 +66,7 @@ Write-Host ''
 Add-Type -Namespace DB -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e);'
 Add-Type -Namespace DB -Name Act -MemberDefinition @'
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 [StructLayout(LayoutKind.Sequential)] public struct LII { public uint cbSize; public uint dwTime; }
 [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LII p);
@@ -110,6 +112,71 @@ function Find-App($name) {
   foreach ($k in $apps.Keys) { if ($n -eq $k -or $n -like "*$k*") { return $k } }
   return $null
 }
+# ---- screen look: one screenshot, only when the buddy asks. It is shrunk, then encrypted with a key made from
+# your pairing code before it leaves the PC, so the relay only ever holds scrambled bytes (and deletes them within hours).
+$encKey = $hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes('deskbuddy-enc'))
+$macKey = $hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes('deskbuddy-mac'))
+function Shot {
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  try { [void][DB.Act]::SetProcessDPIAware() } catch { }
+  $bd = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bmp = New-Object System.Drawing.Bitmap $bd.Width, $bd.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($bd.Location, [System.Drawing.Point]::Empty, $bd.Size); $g.Dispose()
+  $w = [math]::Min(1280, $bd.Width); $h = [int]($bd.Height * $w / $bd.Width)
+  $sm = New-Object System.Drawing.Bitmap -ArgumentList $bmp, $w, $h; $bmp.Dispose()
+  $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+  $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+  $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long]70)
+  # ntfy.sh takes files up to 2 MB, so lower the quality until it fits
+  foreach ($q in 70, 50, 35, 25) {
+    $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long]$q)
+    $ms = New-Object System.IO.MemoryStream; $sm.Save($ms, $jpg, $ep)
+    if ($ms.Length -lt 1800000) { break }
+  }
+  $sm.Dispose()
+  return , $ms.ToArray()
+}
+function Seal([byte[]]$data) {
+  $aes = [System.Security.Cryptography.Aes]::Create(); $aes.Mode = 'CBC'; $aes.Padding = 'PKCS7'; $aes.Key = $encKey; $aes.GenerateIV()
+  $ct = $aes.CreateEncryptor().TransformFinalBlock($data, 0, $data.Length)
+  $body = New-Object byte[] (16 + $ct.Length); [Array]::Copy($aes.IV, 0, $body, 0, 16); [Array]::Copy($ct, 0, $body, 16, $ct.Length)
+  $mac = (New-Object System.Security.Cryptography.HMACSHA256 (, $macKey)).ComputeHash($body)
+  $out = New-Object byte[] ($body.Length + 32); [Array]::Copy($body, 0, $out, 0, $body.Length); [Array]::Copy($mac, 0, $out, $body.Length, 32)
+  return , $out
+}
+# ---- focus: the only apps Jarvis may close. Closing works like clicking X, so an app with unsaved work asks you first.
+$distract = [ordered]@{
+  'discord' = @('Discord'); 'whatsapp' = @('WhatsApp', 'WhatsApp.Root'); 'telegram' = @('Telegram'); 'steam' = @('steam'); 'epic games' = @('EpicGamesLauncher')
+  'instagram' = @('Instagram'); 'tiktok' = @('TikTok'); 'netflix' = @('Netflix'); 'messenger' = @('Messenger'); 'spotify' = @('Spotify')
+  'xbox' = @('XboxPcApp'); 'roblox' = @('RobloxPlayerBeta'); 'battle.net' = @('Battle.net'); 'riot' = @('RiotClientServices'); 'slack' = @('slack')
+}
+function Close-Apps($list) {
+  $closed = @(); $notrun = @(); $nope = @()
+  foreach ($x in (($list + '') -split ',')) {
+    $k = $x.Trim().ToLower(); if (-not $k) { continue }
+    if (-not $distract.Contains($k)) { $nope += $k; continue }
+    $ps = @(Get-Process -Name $distract[$k] -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })
+    if ($ps.Count) { foreach ($p in $ps) { [void]$p.CloseMainWindow() }; $closed += $k } else { $notrun += $k }
+  }
+  $r = @(); if ($closed) { $r += 'closed ' + ($closed -join ', ') }; if ($notrun) { $r += 'not open: ' + ($notrun -join ', ') }
+  if ($nope) { $r += 'not on the safe list, left alone: ' + ($nope -join ', ') }
+  if (-not $r) { return 'nothing to close' }; return ($r -join '; ')
+}
+# ---- recent VS Code folders (read from VS Code's own recent list; Jarvis only opens folders that are on it)
+function Recent {
+  $found = New-Object System.Collections.Generic.List[string]
+  foreach ($f in @("$env:APPDATA\Code\User\globalStorage\state.vscdb", "$env:APPDATA\Code\User\globalStorage\storage.json")) {
+    if (-not (Test-Path $f)) { continue }
+    try {
+      $fs = [IO.File]::Open($f, 'Open', 'Read', 'ReadWrite'); $rd = New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8); $txt = $rd.ReadToEnd(); $rd.Close()
+      foreach ($mm in [regex]::Matches($txt, '"folderUri"\s*:\s*"file:///([^"]+)"')) {
+        $p = [Uri]::UnescapeDataString($mm.Groups[1].Value) -replace '/', '\'
+        if (-not $found.Contains($p) -and (Test-Path -LiteralPath $p)) { $found.Add($p) }
+      }
+    } catch { }
+  }
+  return , $found
+}
 function Run($a, $arg, $n, $confirmed) {
   switch ($a) {
     'ping'   { return "online ($env:COMPUTERNAME)" }
@@ -143,9 +210,26 @@ function Run($a, $arg, $n, $confirmed) {
     'shutdown' { if (-not $confirmed) { return 'needs a yes first' }; shutdown.exe /s /t 60 /c "Desk Buddy: shutting down in 60 seconds"; return 'shutting down in 60 seconds (say cancel shutdown to stop it)' }
     'restart' { if (-not $confirmed) { return 'needs a yes first' }; shutdown.exe /r /t 60 /c "Desk Buddy: restarting in 60 seconds"; return 'restarting in 60 seconds (say cancel shutdown to stop it)' }
     'activity' { return (Activity) }
+    'close_apps' { if (-not $confirmed) { return 'needs a yes first' }; return (Close-Apps $arg) }
+    'recent_projects' {
+      $r = Recent; if (-not $r.Count) { return 'no recent VS Code folders found' }
+      return 'recent folders, newest first: ' + (($r | Select-Object -First 8 | ForEach-Object { Split-Path $_ -Leaf }) -join ', ')
+    }
+    'open_project' {
+      $r = Recent; $q = ($arg + '').Trim().ToLower(); if (-not $q) { return 'which project?' }
+      $hit = $r | Where-Object { (Split-Path $_ -Leaf).ToLower() -eq $q } | Select-Object -First 1
+      if (-not $hit) { $hit = $r | Where-Object { (Split-Path $_ -Leaf).ToLower() -like "*$q*" } | Select-Object -First 1 }
+      if (-not $hit) { return "no recent folder called '$arg'" }
+      foreach ($e in @("$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe", "$env:ProgramFiles\Microsoft VS Code\Code.exe")) { if (Test-Path $e) { Start-Process $e -ArgumentList ('"' + $hit + '"'); return "opened $(Split-Path $hit -Leaf) in VS Code" } }
+      try { Start-Process 'code' -ArgumentList ('"' + $hit + '"') -ErrorAction Stop; return "opened $(Split-Path $hit -Leaf) in VS Code" } catch { return 'VS Code not found' }
+    }
     'cancel_shutdown' { shutdown.exe /a 2>$null; return 'cancelled' }
     default { return "unknown action $a" }
   }
+}
+function ReplyFile($id, [byte[]]$bytes, $msg) {
+  $h = @{ 'X-Message' = (@{ id = $id; ok = $true; msg = $msg; file = 1 } | ConvertTo-Json -Compress); 'X-Filename' = 's.bin' }
+  Invoke-RestMethod -Method Put -Uri "https://ntfy.sh/$topic-r" -Body $bytes -Headers $h -ContentType 'application/octet-stream' | Out-Null
 }
 function Reply($id, $ok, $msg) {
   try { Invoke-RestMethod -Method Post -Uri "https://ntfy.sh/$topic-r" -Body (@{ id = $id; ok = $ok; msg = $msg } | ConvertTo-Json -Compress) -ContentType 'text/plain' | Out-Null } catch { Say "reply failed: $($_.Exception.Message)" 'Yellow' }
@@ -171,6 +255,11 @@ while ($true) {
       $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
       if ([math]::Abs($now - [double]$m.t) -gt 120000) { Say 'ignored an old message' 'Yellow'; continue }
       if (-not $seen.Add([string]$m.id)) { continue }
+      if ($m.a -eq 'screenshot') {
+        try { ReplyFile $m.id (Seal (Shot)) 'screenshot'; Say 'Took ONE screenshot and sent it to your phone (encrypted).' 'Magenta' }
+        catch { Say "screenshot failed: $($_.Exception.Message)" 'Yellow'; Reply $m.id $false "screenshot failed: $($_.Exception.Message)" }
+        continue
+      }
       $out = ''
       try { $out = Run $m.a $m.arg ([int]$m.n) $conf } catch { $out = "failed: $($_.Exception.Message)" }
       Say "$($m.a) $($m.arg) -> $out" 'Cyan'
