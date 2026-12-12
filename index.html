@@ -120,14 +120,15 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v20</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v21</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v20</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v21</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
     <button id="bClock">Clock</button>
-    <button id="bWords">Speech bubbles</button>
+    <button id="bWords">Show words</button>
+    <button id="bBarge">Let me interrupt</button>
     <button id="bSound">Beeps</button>
     <button id="bWake">Always listening</button>
     <button id="bMode">Need "Hey buddy" first</button>
@@ -175,16 +176,17 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v20';
+const VER='v21';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
 const ALL=[...MOODS,'listening'];
-let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat',lang:'en-US',nurl:'',nsec:'',city:'',geo:null,eyes:false,words:true,patience:'normal'};
+let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat',barge:true,lang:'en-US',nurl:'',nsec:'',city:'',geo:null,eyes:false,words:false,patience:'normal'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('buddy2')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('buddy2',JSON.stringify(S))}catch(e){}};
 if((S.ver||0)<4){S.wake=true;S.mode='chat';S.ver=4;save()}
 if(S.ver<5){S.lang='en-US';S.ver=5;save()}
+if(S.ver<6){S.words=false;if(S.prov==='gemini'||!S.key)S.v='g:Leda';S.ver=6;save()}
 if(!S.nsec){const a=new Uint8Array(18);crypto.getRandomValues(a);S.nsec='buddy-'+[...a].map(x=>x.toString(16).padStart(2,'0')).join('');save()}
 let hist=[];try{hist=JSON.parse(localStorage.getItem('buddyChat')||'[]')}catch(e){}
 /* second-brain memory: stays in this phone's storage */
@@ -258,8 +260,10 @@ async function weather(){
   }catch(e){log('weather failed',e.message);return wx}
 }
 /* ---------- morning briefing ---------- */
+const BRIEF="(Automatic message, not said by the user: they just woke you for the first time today. Give a short spoken morning briefing: greet them by name if you know it, the weather and whether they need an umbrella or jacket, today's plan or open to-dos, anything useful from their Notion Buddy page if you know it, then ask what they want to focus on today. Four sentences at most.)";
 async function briefing(){
   if(busy)return;
+  if(isLive()){await Promise.all([weather(),refreshNotionIndex()]);startLive(BRIEF);return}
   busy=true;await stopWake();wake();setMood('happy');
   await Promise.all([weather(),refreshNotionIndex()]);
   if(!S.key){
@@ -268,7 +272,7 @@ async function briefing(){
   }else{
     spBegin();let said=false;
     try{
-      let tools=await ask('(Automatic message, not said by the user: they just woke you for the first time today. Give a short spoken morning briefing: greet them by name if you know it, the weather and whether they need an umbrella or jacket, today\'s plan or open to-dos, anything useful from their Notion Buddy page if you know it, then ask what they want to focus on today. Four sentences at most.)',m=>{setMood(m)},t=>{said=true;spAdd(t)});
+      let tools=await ask(BRIEF,m=>{setMood(m)},t=>{said=true;spAdd(t)});
       if(tools&&tools.length)await runTools(tools.filter(t=>t[0]==='save'));
     }catch(e){spAdd('Good morning! Ready for today?')}
     if(!said)spAdd('Good morning! Ready for today?');
@@ -303,7 +307,7 @@ function eyesTick(v){
     if(!dragging)look((0.5-x)*16,(y-0.45)*12);
     if(!was){
       const away=Date.now()-absentSince;
-      if(away>3*60e3&&!busy&&!listening){
+      if(away>3*60e3&&!busy&&!listening&&!lv){
         if(asleep)wake();
         if(MEM.greeted!==today()&&S.key){MEM.greeted=today();saveMem();briefing()}
         else{const hi=['Welcome back!','Hey, you are back!','Hi again!','There you are!'];busy=true;stopWake().then(()=>{setMood('happy');beep(SND.happy);return speak(hi[Math.floor(Math.random()*hi.length)])}).then(()=>{setMood('');busy=false;startWake()})}
@@ -336,7 +340,7 @@ let mood='',moodT,last=Date.now(),asleep=false,ac,busy=false,listening=false;
 function apply(){
   document.documentElement.style.setProperty('--eye',S.eye);
   B.classList.toggle('noclock',!S.clock);
-  $('#bClock').classList.toggle('on',S.clock);$('#bWords').classList.toggle('on',S.words);document.body.classList.toggle('nowords',!S.words);$('#patience').value=S.patience;
+  $('#bClock').classList.toggle('on',S.clock);$('#bWords').classList.toggle('on',S.words);$('#bBarge').classList.toggle('on',S.barge);document.body.classList.toggle('nowords',!S.words);$('#patience').value=S.patience;
   $('#bSound').classList.toggle('on',S.sound);
   $('#bWake').classList.toggle('on',S.wake);$('#bMode').classList.toggle('on',S.mode==='wake');
   $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
@@ -360,7 +364,7 @@ let sayT;
 const LOG=[];let t0Log=Date.now();
 function log(...a){const line=((Date.now()-t0Log)/1000).toFixed(1)+'s '+a.join(' ');LOG.push(line);if(LOG.length>9)LOG.shift();const d=$('#dbg');if(d&&!d.hidden)d.textContent=LOG.join('\n');console.log('[buddy]',line)}
 let youT;
-function youSay(t,ms){const el=$('#you');if(t===null){el.innerHTML='<span class="dots"><i></i><i></i><i></i></span>'}else el.textContent=t;el.classList.add('on');clearTimeout(youT);if(ms)youT=setTimeout(()=>el.classList.remove('on'),ms)}
+function youSay(t,ms){if(!S.words)return;const el=$('#you');if(t===null){el.innerHTML='<span class="dots"><i></i><i></i><i></i></span>'}else el.textContent=t;el.classList.add('on');clearTimeout(youT);if(ms)youT=setTimeout(()=>el.classList.remove('on'),ms)}
 function youHide(d){clearTimeout(youT);youT=setTimeout(()=>$('#you').classList.remove('on'),d||0)}
 function caption(t,ms){const el=$('#say');el.textContent=t;el.classList.add('on');clearTimeout(sayT);if(ms)sayT=setTimeout(()=>el.classList.remove('on'),ms)}
 
@@ -408,6 +412,10 @@ function wake(){
 /* ---------- speaking ---------- */
 const synth=window.speechSynthesis;
 const VOICES=[
+  ['g:Leda','Live: Leda','Fastest! Talks like a real person, youthful'],
+  ['g:Puck','Live: Puck','Fastest, upbeat and playful'],
+  ['g:Aoede','Live: Aoede','Fastest, light and breezy'],
+  ['g:Zephyr','Live: Zephyr','Fastest, bright'],
   ['k:af_heart','Heart','Warm and friendly'],
   ['k:af_bella','Bella','Bright and lively'],
   ['k:af_nicole','Nicole','Soft, almost whispery'],
@@ -506,7 +514,7 @@ function beepTalk(text){
 }
 /* speaker: sentences can be added while the brain is still writing, they play in order */
 let sp=null;
-function showLine(me,t){me.shown=(me.shown?me.shown+' ':'')+t;caption(me.shown)}
+function showLine(me,t){if(!S.words)return;me.shown=(me.shown?me.shown+' ':'')+t;caption(me.shown)}
 function spBegin(){stopTalking();sp={chain:Promise.resolve(),dead:false,shown:''};return sp}
 function spAdd(sentence){
   const me=sp;if(!me||me.dead||!sentence.trim())return;
@@ -547,6 +555,7 @@ function stopWake(){
   return new Promise(res=>{r.onend=()=>res();r.onresult=null;try{r.abort()}catch(e){res()}setTimeout(res,700)});
 }
 function listen(quiet){
+  if(isLive()){if(!lv)startLive();return}
   if(!SR){speak("Sorry, this browser can't hear me. Try Chrome.");setMood('sad',2000);return}
   if(listening||busy)return;
   stopWake();
@@ -586,7 +595,7 @@ function armHeard(){
   },ms);
 }
 function startWake(){
-  if(!S.wake||!SR||listening||busy||document.hidden)return;
+  if(!S.wake||!SR||listening||busy||document.hidden||lv)return;
   if(wakeRec)return;
   const r=new SR();wakeRec=r;
   r.lang=recLang();r.continuous=!ANDROID;r.interimResults=true;r.maxAlternatives=1;
@@ -633,6 +642,182 @@ function startWake(){
   };
   try{r.start()}catch(e){wakeRec=null;log('mic start failed');setTimeout(startWake,800)}
 }
+
+
+/* ---------- Live talk: Gemini Live, real-time voice in and out (free tier) ----------
+   While you're chatting, the mic streams straight to Gemini, which hears you, decides when you've finished,
+   and answers in its own voice right away. You can talk over it. After a quiet minute the session closes and
+   the cheap phone listener takes over again, so the free quota lasts. */
+const LIVE_MODELS=['gemini-3.8-live','gemini-3.1-flash-live-preview','gemini-2.5-flash-native-audio-latest','gemini-2.5-flash-native-audio-preview-12-2025'];
+let lv=null,liveDownUntil=0,liveHandle=null;
+const isLive=()=>S.v.startsWith('g:')&&S.prov==='gemini'&&!!S.key&&Date.now()>liveDownUntil&&!!window.WebSocket;
+const LIVE_TOOLS=[{functionDeclarations:[
+  {name:'remember',description:'Save a lasting fact about the user (preference, person, goal, routine, date).',parameters:{type:'OBJECT',properties:{fact:{type:'STRING'}},required:['fact']}},
+  {name:'forget',description:'Forget a saved fact.',parameters:{type:'OBJECT',properties:{fact:{type:'STRING'}},required:['fact']}},
+  {name:'add_todo',description:'Add a task to their to-do list.',parameters:{type:'OBJECT',properties:{task:{type:'STRING'}},required:['task']}},
+  {name:'complete_todo',description:'Mark a to-do as done.',parameters:{type:'OBJECT',properties:{task:{type:'STRING'}},required:['task']}},
+  {name:'set_plan',description:"Save today's plan once you agree on it.",parameters:{type:'OBJECT',properties:{plan:{type:'STRING'}},required:['plan']}},
+  {name:'add_journal_note',description:'Save a one-line journal note about their day.',parameters:{type:'OBJECT',properties:{note:{type:'STRING'}},required:['note']}},
+  {name:'save_for_claude',description:'When they want Claude to do something (ask Claude to..., tell Claude..., save this for Claude, or big coding, building or research work you cannot do): save a clear, complete request written for Claude with every detail they gave.',parameters:{type:'OBJECT',properties:{request:{type:'STRING'}},required:['request']}},
+  {name:'set_timer',description:'Start a countdown timer or reminder.',parameters:{type:'OBJECT',properties:{seconds:{type:'INTEGER'}},required:['seconds']}},
+  {name:'go_to_sleep',description:'Go to sleep when they say good night, go to sleep or stop listening.',parameters:{type:'OBJECT',properties:{}}},
+  {name:'notion_search',description:"Search the user's Notion. Empty query lists every page.",parameters:{type:'OBJECT',properties:{query:{type:'STRING'}},required:['query']}},
+  {name:'notion_read',description:'Read a Notion page by its exact title.',parameters:{type:'OBJECT',properties:{title:{type:'STRING'}},required:['title']}},
+  {name:'notion_save',description:'Save text to their Notion Buddy page.',parameters:{type:'OBJECT',properties:{text:{type:'STRING'}},required:['text']}}
+]}];
+function livePrompt(){
+  const d=new Date();
+  const recent=hist.slice(-8).map(m=>(m.role==='assistant'?'You: ':'User: ')+m.content).join('\n');
+  return `You are Buddy, a small, cheerful, cute robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. This is a live voice conversation, so talk like a friend: short, natural replies, usually one or two sentences, longer only when they ask for detail. Be warm, playful and genuinely helpful. Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language.
+It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.${wx?'\nWeather: '+wx:''}`
+  +memPrompt().split('\n\nKeep this up to date')[0]
+  +`\n\nUse your tools quietly to keep their second brain up to date (facts, to-dos, plan, journal notes), to save requests for Claude, set timers and use Notion${S.nurl?` (pages: ${notionIndex&&notionIndex.length?notionIndex.join(' | '):'unknown, search first'})`:' (not connected)'}. Never read tool names out loud. Never invent facts about them.`
+  +(recent?`\n\nYour recent conversation:\n${recent}`:'');
+}
+const b64=buf=>{let s='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+const MIC_WORKLET=`class P extends AudioWorkletProcessor{constructor(){super();this.b=new Int16Array(1600);this.n=0}
+process(i){const c=i[0]&&i[0][0];if(c)for(let k=0;k<c.length;k++){const v=Math.max(-1,Math.min(1,c[k]));this.b[this.n++]=v<0?v*32768:v*32767;if(this.n===1600){this.port.postMessage(this.b.slice());this.n=0}}return true}}
+registerProcessor('mic',P)`;
+async function startLive(firstText,modelIdx){
+  if(lv&&!firstText)return;
+  if(lv){if(lv.ready)liveText(firstText);else lv.queue.push(firstText);return}
+  const me=lv={ready:false,queue:firstText?[firstText]:[],activity:Date.now(),said:'',heard:'',model:''};
+  wake();setMood('listening');ear(true);
+  await releasing;await stopWake();await audioReady();
+  try{
+    if(!me.stream)me.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+  }catch(e){log('live mic failed',e.message);lv=null;ear(false);liveDownUntil=Date.now()+6e5;setMood('sad',2000);speak("I can't use the microphone for live talk.");return}
+  if(lv!==me){me.stream.getTracks().forEach(t=>t.stop());return}
+  const order=[...new Set([localStorage.getItem('liveOk'),...LIVE_MODELS].filter(Boolean))];
+  me.tryIdx=modelIdx||0;
+  openLiveSocket(me,order);
+}
+function openLiveSocket(me,order){
+  const model=order[me.tryIdx];me.model=model;
+  if(!model){log('live: no model worked');stopLive();liveDownUntil=Date.now()+15*60e3;setMood('sad',2500);speak("My live voice isn't working right now, so I'll use my normal voice.");return}
+  log('live: trying',model);
+  const ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(S.key));
+  me.ws=ws;
+  ws.onopen=()=>ws.send(JSON.stringify({setup:{
+    model:'models/'+model,
+    generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:S.v.slice(2)}}}},
+    systemInstruction:{parts:[{text:livePrompt()}]},
+    tools:LIVE_TOOLS,
+    realtimeInputConfig:{automaticActivityDetection:{startOfSpeechSensitivity:'START_SENSITIVITY_HIGH',endOfSpeechSensitivity:'END_SENSITIVITY_HIGH',prefixPaddingMs:40,silenceDurationMs:{quick:350,normal:550,patient:900}[S.patience]||550},activityHandling:S.barge?'START_OF_ACTIVITY_INTERRUPTS':'NO_INTERRUPTION'},
+    inputAudioTranscription:{},outputAudioTranscription:{},
+    contextWindowCompression:{slidingWindow:{}},
+    sessionResumption:liveHandle?{handle:liveHandle}:{}
+  }}));
+  ws.onmessage=async e=>{
+    let m;try{m=JSON.parse(typeof e.data==='string'?e.data:await e.data.text())}catch(err){return}
+    if(lv!==me)return;
+    if(m.setupComplete){onLiveReady(me);return}
+    if(m.serverContent)onLiveContent(me,m.serverContent);
+    if(m.toolCall)onLiveTools(me,m.toolCall);
+    if(m.sessionResumptionUpdate&&m.sessionResumptionUpdate.resumable&&m.sessionResumptionUpdate.newHandle)liveHandle=m.sessionResumptionUpdate.newHandle;
+    if(m.goAway){log('live: goAway');me.reconnect=true;try{ws.close()}catch(err){}}
+  };
+  ws.onclose=e=>{
+    if(lv!==me||me.ws!==ws)return;
+    const why=(e.reason||'').slice(0,90);
+    if(!me.ready){
+      log('live: setup failed',e.code,why);
+      if(/api key|API_KEY|permission/i.test(why)){stopLive();liveDownUntil=Date.now()+15*60e3;speak('My API key looks wrong. Check it in settings.');return}
+      if(liveHandle&&/session|handle|resum/i.test(why)){liveHandle=null;openLiveSocket(me,order);return}
+      if(localStorage.getItem('liveOk')===model)localStorage.removeItem('liveOk');
+      me.tryIdx++;openLiveSocket(me,order);return;
+    }
+    if(me.reconnect||e.code===1011||e.code===1006){log('live: reconnecting',e.code,why);me.ready=false;me.reconnect=false;stopMicNode(me);openLiveSocket(me,order);return}
+    log('live: closed',e.code,why);
+    if(/quota|exhaust|limit|429/i.test(why)){liveDownUntil=Date.now()+30*60e3;stopLive();speak("I've used up my live talking for now, so I'll use my normal voice for a while.");return}
+    stopLive();
+  };
+  ws.onerror=()=>{};
+}
+async function onLiveReady(me){
+  me.ready=true;localStorage.setItem('liveOk',me.model);log('live: ready',me.model);
+  try{
+    me.ctx=me.ctx||new AudioContext({sampleRate:16000});
+    if(!me.workletOk){await me.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([MIC_WORKLET],{type:'text/javascript'})));me.workletOk=true}
+    await me.ctx.resume();
+    me.src=me.ctx.createMediaStreamSource(me.stream);
+    me.node=new AudioWorkletNode(me.ctx,'mic');
+    me.node.port.onmessage=e=>{
+      if(lv!==me||!me.ready)return;
+      if(!S.barge&&ac&&ac.currentTime<playEnd)return; /* don't let it hear itself */
+      liveSend({realtimeInput:{audio:{data:b64(e.data.buffer),mimeType:'audio/pcm;rate=16000'}}});
+    };
+    me.src.connect(me.node);
+  }catch(e){log('live mic pipe failed',e.message)}
+  ear(true);setMood('');
+  for(const t of me.queue.splice(0))liveText(t);
+  me.activity=Date.now();
+}
+function liveText(t){if(!/^\(Automatic/.test(t))lv.heard+=t+' ';liveSend({realtimeInput:{text:t}})}
+function liveSend(o){try{lv&&lv.ws&&lv.ws.readyState===1&&lv.ws.send(JSON.stringify(o))}catch(e){}}
+let liveTurnStart=0;
+function onLiveContent(me,c){
+  me.activity=Date.now();last=Date.now();
+  if(c.interrupted){stopTalking();log('live: you interrupted')}
+  if(c.inputTranscription&&c.inputTranscription.text){me.heard+=c.inputTranscription.text;youSay(me.heard.trim());if(mood!=='listening'&&!(ac&&ac.currentTime<playEnd))setMood('listening')}
+  if(c.outputTranscription&&c.outputTranscription.text){me.said+=c.outputTranscription.text}
+  const parts=(c.modelTurn&&c.modelTurn.parts)||[];
+  for(const p of parts){
+    const d=p.inlineData;if(!d||!/audio/.test(d.mimeType||''))continue;
+    if(!ac)continue;
+    const raw=atob(d.data),n=raw.length>>1,f=new Float32Array(n);
+    for(let i=0;i<n;i++){let v=raw.charCodeAt(2*i)|(raw.charCodeAt(2*i+1)<<8);if(v>=32768)v-=65536;f[i]=v/32768}
+    const rate=+((d.mimeType.match(/rate=(\d+)/)||[])[1]||24000);
+    const buf=ac.createBuffer(1,n,rate);buf.copyToChannel(f,0);
+    const src=ac.createBufferSource();src.buffer=buf;const pr=S.squeak?1.08:1;src.playbackRate.value=pr;src.connect(ac.destination);
+    if(ac.currentTime>=playEnd){liveTurnStart=Date.now();if(mood==='listening'||mood==='thinking')setMood('')}
+    const t=Math.max(playEnd,ac.currentTime+.06);src.start(t);playEnd=t+buf.duration/pr;
+    liveSrcs.add(src);src.onended=()=>liveSrcs.delete(src);
+  }
+  if(c.turnComplete||c.generationComplete&&!parts.length){
+    const h=me.heard.trim(),a=me.said.trim();
+    if(h||a){if(h)hist.push({role:'user',content:h});if(a)hist.push({role:'assistant',content:a});hist=hist.slice(-30);saveHist();
+      if(/sorry|oh no|sad/i.test(a))setMood('sad',2500);else if(/!|yay|great|awesome|love/i.test(a))setMood('happy',2500)}
+    me.heard='';me.said='';youHide(1200);
+  }
+}
+async function onLiveTools(me,tc){
+  const out=[];
+  for(const f of tc.functionCalls||[]){
+    const a=f.args||{};let result='done';
+    try{
+      if(f.name==='remember')memTag('remember',a.fact||'');
+      else if(f.name==='forget')memTag('forget',a.fact||'');
+      else if(f.name==='add_todo')memTag('todo',a.task||'');
+      else if(f.name==='complete_todo')memTag('done',a.task||'');
+      else if(f.name==='set_plan')memTag('plan',a.plan||'');
+      else if(f.name==='add_journal_note')memTag('note',a.note||'');
+      else if(f.name==='save_for_claude')memTag('claude',a.request||'');
+      else if(f.name==='set_timer')setTimer(+a.seconds||60);
+      else if(f.name==='go_to_sleep'){setTimeout(()=>{stopLive();asleepByUser=true;asleep=true;B.classList.add('asleep');beep(SND.sleep)},2500)}
+      else if(/^notion_/.test(f.name)){
+        if(!S.nurl)result='Notion is not connected. Tell them to connect it in settings.';
+        else{const k=f.name.slice(7);setMood('thinking');result=(await runTools([[k,(a.query??a.title??a.text??'').trim()]])).join('\n\n').slice(0,12000)||'Nothing found.';setMood('')}
+      }
+    }catch(e){result='failed: '+e.message}
+    out.push({id:f.id,name:f.name,response:{result}});
+  }
+  if(lv===me)liveSend({toolResponse:{functionResponses:out}});
+}
+function stopMicNode(me){try{me.src&&me.src.disconnect();me.node&&me.node.disconnect()}catch(e){}me.src=me.node=null}
+function stopLive(){
+  const me=lv;if(!me)return;lv=null;
+  stopMicNode(me);
+  try{me.ws&&me.ws.close(1000)}catch(e){}
+  try{me.stream&&me.stream.getTracks().forEach(t=>t.stop())}catch(e){}
+  try{me.ctx&&me.ctx.close()}catch(e){}
+  ear(false);if(mood==='listening')setMood('');youHide();
+  log('live: closed (quiet)');
+  setTimeout(startWake,400);
+}
+/* close the live session after a quiet minute to save the free quota; the phone listener wakes it again */
+setInterval(()=>{if(lv&&lv.ready&&Date.now()-lv.activity>70e3&&!(ac&&ac.currentTime<playEnd))stopLive()},5000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopLive()});
 
 /* ---------- brain ---------- */
 const JOKES=["Why did the robot go on holiday? It needed to recharge.","I would tell you a UDP joke, but you might not get it.","My favourite music? Heavy metal. I'm made of it."];
@@ -762,11 +947,13 @@ async function runTools(tools){
 }
 async function handle(text){
   clearTimeout(heardT);heardSoFar='';
+  let res0;
+  if(isLive()){res0=local(text);if(!res0){releasing=stopWake();startLive(text);return}}
   busy=true;const released=Promise.all([releasing,stopWake()]);wake();youSay(text);youHide(2500);t0Log=Date.now();log('heard:',text.slice(0,40));
   await released;await new Promise(r=>setTimeout(r,250));await audioReady();
   refreshNotionIndex();
   if(/weather|rain|umbrella|jacket|cold|hot|temperature|snow|sunny/i.test(text))await weather();else weather();
-  const res=local(text);
+  const res=res0!==undefined?res0:local(text);
   if(res){setMood(res[0]);await speak(res[1])}
   else{
     setMood('thinking');look(4,-3);
@@ -821,6 +1008,7 @@ $('#cols').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.eye=c
 $('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
 $('#claudecard').addEventListener('pointerdown',e=>e.stopPropagation());
 $('#claudecard').onclick=e=>{e.stopPropagation();const c=$('#claudecard');openClaude(c.dataset.t);c.classList.remove('on')};
+$('#bBarge').onclick=()=>{S.barge=!S.barge;save();apply()};
 $('#bWords').onclick=()=>{S.words=!S.words;save();apply()};
 $('#patience').onchange=e=>{S.patience=e.target.value;save()};
 $('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
@@ -842,7 +1030,8 @@ $('#vlist').addEventListener('click',e=>{
     sampleEl=new Audio('samples/'+S.v.slice(5)+'.mp3');sampleEl.play().catch(()=>{});
     
     if(ac)ttsWorker().postMessage({id:0,text:''});
-  }else speak("Hi! I'm your desk buddy. Do you like my voice?");
+  }else if(S.v.startsWith('g:')){stopLive();caption('Live voice on. Just talk to me!',2500)}
+  else speak("Hi! I'm your desk buddy. Do you like my voice?");
 });
 $('#bSqueak').onclick=()=>{S.squeak=!S.squeak;save();apply();speak('How about now?')};
 $('#key').onchange=e=>{S.key=e.target.value.trim();if(/^AIza/.test(S.key))S.prov='gemini';else if(/^gsk_/.test(S.key))S.prov='groq';save();apply();if(S.key)speak('Yay, I have a brain now! Tap me and ask me anything.')};
@@ -882,7 +1071,7 @@ $('#gate').addEventListener('click',()=>{
   refreshNotionIndex();
   history.replaceState({base:1},'');history.pushState({face:1},'');
   $('#gate').remove();last=Date.now();setMood('happy',1400);beep(SND.wake);
-  startWake();
+  if(isLive())startLive();else startWake();
 });
 window.buddyTest=t=>handle(t);
 /* auto-update: check for a new version every 2 minutes and reload when the buddy is idle */
@@ -890,7 +1079,7 @@ async function checkUpdate(){
   try{
     const j=await (await fetch('version.json?t='+Date.now(),{cache:'no-store'})).json();
     if(j.v&&j.v!==VER){
-      const idle=()=>!busy&&!listening&&!$('#set').classList.contains('open')&&Date.now()-last>8000;
+      const idle=()=>!busy&&!listening&&!lv&&!$('#set').classList.contains('open')&&Date.now()-last>8000;
       if(!document.getElementById('gate')&&!idle()){setTimeout(checkUpdate,15000);return}
       log('updating to',j.v);
       try{sessionStorage.setItem('justUpdated',j.v)}catch(e){}
