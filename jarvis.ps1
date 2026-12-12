@@ -71,6 +71,25 @@ function Activity {
   return "coding=" + ($open -join ',')
 }
 function Key([byte]$vk, [int]$n = 1) { for ($i = 0; $i -lt $n; $i++) { [DB.Keys]::keybd_event($vk, 0, 0, [UIntPtr]::Zero); [DB.Keys]::keybd_event($vk, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 } }
+# Browser tabs: bring the browser window to the front, then press its normal keyboard shortcut (like Ctrl+W).
+function Combo([byte[]]$keys) {
+  foreach ($k in $keys) { [DB.Keys]::keybd_event($k, 0, 0, [UIntPtr]::Zero) }
+  Start-Sleep -Milliseconds 40
+  for ($i = $keys.Length - 1; $i -ge 0; $i--) { [DB.Keys]::keybd_event($keys[$i], 0, 2, [UIntPtr]::Zero) }
+}
+function Tab-Do($what) {
+  $map = @{ 'close' = @(0x11, 0x57); 'new' = @(0x11, 0x54); 'reopen' = @(0x11, 0x10, 0x54); 'next' = @(0x11, 0x09); 'previous' = @(0x11, 0x10, 0x09) }
+  $w = ($what + '').Trim().ToLower() -replace '^prev$', 'previous' -replace '^open$', 'new' -replace 'restore', 'reopen'
+  if (-not $map.ContainsKey($w)) { return 'I can do: close, new, next, previous, reopen' }
+  $br = Get-Process -Name chrome, msedge, firefox, brave, opera -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+  if (-not $br) { return 'no browser window is open' }
+  $ok = (New-Object -ComObject WScript.Shell).AppActivate($br.Id)
+  if (-not $ok) { return "couldn't bring $($br.ProcessName) to the front, so I didn't press anything" }
+  Start-Sleep -Milliseconds 250
+  Combo ([byte[]]$map[$w])
+  $done = @{ 'close' = 'closed the tab'; 'new' = 'opened a new tab'; 'reopen' = 'reopened the last closed tab'; 'next' = 'switched to the next tab'; 'previous' = 'switched to the previous tab' }
+  return "$($done[$w]) in $($br.ProcessName)"
+}
 function Open-First($list) {
   foreach ($p in $list) {
     try {
@@ -175,6 +194,7 @@ function Run($a, $arg, $n, $confirmed) {
       Start-Process 'https://github.com'; Start-Process 'https://claude.ai'
       return ($(if ($ok) { 'opened VS Code, GitHub and Claude' } else { 'opened GitHub and Claude (VS Code not found)' }))
     }
+    'browser_tab' { return (Tab-Do $arg) }
     'play_pause' { Key 0xB3; return 'play/pause' }
     'next_track' { Key 0xB0; return 'next track' }
     'previous_track' { Key 0xB1; return 'previous track' }

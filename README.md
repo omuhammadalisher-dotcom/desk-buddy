@@ -36,5 +36,6 @@ Lila gently reminds you to take a break (after 50 min at the desk), drink water 
 Run the Jarvis setup line on your PC again once to get these:
 - **Focus mode:** "focus for 45 minutes with lo-fi". Lila asks first, then closes apps from your focus list (only apps on a fixed safe list, closed like clicking X so unsaved work prompts you), plays lo-fi on YouTube and sets a timer. Nudges pause while you focus. She can't close single browser tabs or block websites.
 - **Play on YouTube:** "play lofi girl on YouTube" or, after a YouTube search, "play the first one". The PC reads the normal YouTube search page, picks the top video and opens it. It can't pick the 2nd or 3rd result or click inside pages.
+- **Browser tabs:** "close the tab", "new tab", "next tab", "previous tab", "reopen the tab". Jarvis brings your browser (Chrome, Edge, Firefox, Brave or Opera) to the front and presses its normal shortcut (like Ctrl+W). It can't read tabs or close a tab by name.
 - **Recent projects:** "what was I working on?" / "open desk-buddy". Reads VS Code's own recent-folders list and only opens folders on it.
 - The v44 "look at my PC screen" feature was removed: Windows Defender blocked the helper because screen capture plus upload looks like spyware. Show the screen to the phone camera instead.
