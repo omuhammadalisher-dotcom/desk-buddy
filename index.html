@@ -13,7 +13,7 @@
 html,body{height:100%;background:var(--bg);overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
 body{font:16px/1.4 system-ui,sans-serif;color:var(--eye)}
 #face{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column}
-#head{display:flex;flex-direction:column;align-items:center;transition:transform .7s cubic-bezier(.25,.8,.35,1);will-change:transform}
+#head{position:relative;display:flex;flex-direction:column;align-items:center;transition:transform .7s cubic-bezier(.25,.8,.35,1);will-change:transform}
 #eyes{display:flex;gap:14vmin;position:relative;transform:translate(var(--gx,0),var(--gy,0));transition:transform .35s ease-out}
 body.dizzy .eye{animation:dizzy .45s ease-in-out infinite alternate}
 body.dizzy .r{animation-delay:-.22s}
@@ -65,6 +65,29 @@ body.tracking #head{transition-duration:.3s}
 #watch i{width:.7em;height:.7em;border-radius:50%;background:#ff3b5c;animation:dot 1.2s infinite}
 body.watching #watch{opacity:1;pointer-events:auto}
 
+/* Lila's signature look: lashes + soft lower lid curve, and an optional accessory (all plain CSS, cheap to draw) */
+body.lila .eye{border-radius:50% 50% 47% 47%/54% 54% 46% 46%}
+body.lila .eye:after{content:"";position:absolute;top:9%;width:26%;height:15%;border-top:1.4vmin solid var(--eye);border-radius:60% 60% 0 0;pointer-events:none}
+body.lila .eye.l:after{left:-17%;transform:rotate(-38deg)}
+body.lila .eye.r:after{right:-17%;transform:rotate(38deg)}
+body.lila.asleep .eye:after{opacity:.5}
+#acc{position:absolute;z-index:2;left:50%;top:-21vmin;width:70vmin;height:20vmin;margin-left:-35vmin;pointer-events:none}
+#acc>*{position:absolute;display:none}
+body.acc-bow #acc .bow{display:block;left:52vmin;top:3vmin;width:16vmin;height:9vmin;transform:rotate(18deg)}
+.bow i{position:absolute;top:0;width:0;height:0;border-top:4.5vmin solid transparent;border-bottom:4.5vmin solid transparent}
+.bow i:nth-child(1){left:0;border-left:7.5vmin solid var(--blush);border-radius:1vmin}
+.bow i:nth-child(2){right:0;border-right:7.5vmin solid var(--blush);border-radius:1vmin}
+.bow i:nth-child(3){left:50%;top:50%;width:3.6vmin;height:3.6vmin;margin:-1.8vmin;border:0;border-radius:50%;background:var(--blush);filter:brightness(1.25)}
+body.acc-antenna #acc .ant{display:block;left:34.5vmin;top:6vmin;width:1vmin;height:11vmin;background:var(--eye);border-radius:1vmin;opacity:.75;transform-origin:50% 100%;animation:antsway 3.2s ease-in-out infinite}
+.ant i{position:absolute;left:50%;top:-3.2vmin;width:4.4vmin;height:4.4vmin;margin-left:-2.2vmin;border-radius:50%;background:var(--eye);box-shadow:0 0 3vmin var(--eye)}
+body.listening .ant i,body.talking .ant i{animation:dot .9s infinite}
+@keyframes antsway{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+body.acc-arc #acc .arc{display:block;left:29.5vmin;top:6vmin;width:11vmin;height:11vmin;border-radius:50%;border:.9vmin solid var(--eye);background:radial-gradient(circle,var(--eye) 0 22%,transparent 24% 52%,color-mix(in srgb,var(--eye) 35%,transparent) 54% 60%,transparent 62%);box-shadow:0 0 4vmin color-mix(in srgb,var(--eye) 60%,transparent);animation:arcpulse 3s ease-in-out infinite}
+@keyframes arcpulse{50%{opacity:.6}}
+body.acc-halo #acc .halo{display:block;left:18vmin;top:3vmin;width:34vmin;height:7vmin;border-radius:50%;border:1.1vmin solid #ffe28a;box-shadow:0 0 3vmin rgba(255,226,138,.55),inset 0 0 2vmin rgba(255,226,138,.4);animation:halofloat 3.6s ease-in-out infinite}
+@keyframes halofloat{50%{transform:translateY(-1.5vmin)}}
+body.asleep #acc>*{animation:none!important;opacity:.35}
+#look{flex-wrap:wrap}
 #snap{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4;transition:opacity .5s}
 #snap.on{opacity:.75;transition:none}
 .eye{position:relative;width:24vmin;height:29vmin;border-radius:50%;background:var(--eye);transform:translateZ(0);transition:height .35s ease,width .35s ease,background .4s;will-change:transform}
@@ -165,6 +188,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 <body class="noclock">
 <div id="face">
   <div id="head">
+    <div id="acc"><div class="bow"><i></i><i></i><i></i></div><div class="ant"><i></i></div><div class="arc"></div><div class="halo"></div></div>
     <div id="eyes">
       <div class="eye l"><i class="sp a"></i><i class="sp b"></i><div class="lid top"></div><div class="lid bot"></div></div>
       <div class="eye r"><i class="sp a"></i><i class="sp b"></i><div class="lid top"></div><div class="lid bot"></div></div>
@@ -188,9 +212,12 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v51</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v52</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v51</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v52</small></h2>
+  <h3>Lila's look</h3>
+  <div class="row" id="look"></div>
+  <div class="row"><button id="bLash">Lila eyes (little lashes)</button><button id="bChirp">Signature chirp</button></div>
   <h3>Theme</h3>
   <div class="row" id="themes"></div>
   <h3>Eye colour</h3>
@@ -265,10 +292,11 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v51';
+const VER='v52';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
+const ACCS=[['none','No accessory'],['bow','Bow'],['antenna','Antenna'],['arc','Arc reactor'],['halo','Halo']];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
 const ALL=[...MOODS,'listening'];
 let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat',barge:true,lang:'en-US',nurl:'',nsec:'',city:'',geo:null,eyes:false,words:false,patience:'normal',brain:'fast'};
@@ -765,6 +793,9 @@ let mood='',moodT,last=Date.now(),asleep=false,ac,busy=false,listening=false;
 function apply(){
   document.documentElement.style.setProperty('--eye',S.eye);document.documentElement.style.setProperty('--blush',S.blush||'#ff7eb6');
   $('#themes').innerHTML=THEMES.map(([n,e,b])=>`<button data-t="${n}" class="${S.eye===e&&(S.blush||'#ff7eb6')===b?'on':''}" style="border-color:${e};color:${e}">${n}</button>`).join('');
+  const acc=S.acc||'bow';ACCS.forEach(([k])=>B.classList.toggle('acc-'+k,k===acc));B.classList.toggle('lila',S.lash!==false);
+  $('#look').innerHTML=ACCS.map(([k,n])=>`<button data-a="${k}" class="${k===acc?'on':''}">${n}</button>`).join('');
+  $('#bLash').classList.toggle('on',S.lash!==false);$('#bChirp').classList.toggle('on',S.chirp!==false);
   $('#bAmb').classList.toggle('on',S.ambient!==false);B.classList.toggle('ambient',S.ambient!==false);
   B.classList.toggle('noclock',!S.clock);
   $('#bClock').classList.toggle('on',S.clock);$('#bWords').classList.toggle('on',S.words);$('#bBarge').classList.toggle('on',S.barge);$('#bSleepEar').classList.toggle('on',!!S.sleepEar);$('#bSaver').classList.toggle('on',!!S.saver);document.body.classList.toggle('nowords',!S.words);$('#patience').value=S.patience;$('#brain').value=S.brain||'fast';
@@ -796,8 +827,17 @@ function youHide(d){clearTimeout(youT);youT=setTimeout(()=>$('#you').classList.r
 function caption(t,ms){const el=$('#say');el.textContent=t;el.classList.add('on');clearTimeout(sayT);if(ms)sayT=setTimeout(()=>el.classList.remove('on'),ms)}
 
 /* ---------- beeps ---------- */
+/* Lila's signature chirp: two quick rising "bwip"s (one for "I'm listening") */
+function chirp(n){
+  if(!S.sound||!ac)return;let t=ac.currentTime+.01;
+  for(let i=0;i<n;i++){const o=ac.createOscillator(),g=ac.createGain(),f0=i?1250:1000;
+    o.type='sine';o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f0*1.7,t+.07);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.09,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+.1);
+    o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.11);t+=.1}
+}
 function beep(notes){
   if(!S.sound||!ac)return;
+  if(S.chirp!==false&&(notes===SND.wake||notes===SND.listen))return chirp(notes===SND.listen?1:2);
   let t=ac.currentTime;
   notes.forEach(([f,d])=>{
     const o=ac.createOscillator(),g=ac.createGain();
@@ -1564,6 +1604,9 @@ face.addEventListener('contextmenu',e=>e.preventDefault());
 
 /* ---------- settings ---------- */
 $('#cols').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.eye=c;save();apply()}});
+$('#look').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.acc=b.dataset.a;save();apply();chirp(2)});
+$('#bLash').onclick=()=>{S.lash=S.lash===false;save();apply()};
+$('#bChirp').onclick=()=>{S.chirp=S.chirp===false;save();apply();if(S.chirp!==false)chirp(2)};
 $('#themes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=THEMES.find(x=>x[0]===b.dataset.t);S.eye=t[1];S.blush=t[2];save();apply()});
 const rhSet=(k,v)=>{S.rh=Object.assign({},S.rh||{},{[k]:v});save();renderRhythm()};
 $('#bBrk').onclick=()=>rhSet('brk',!RH().brk);$('#bWater').onclick=()=>rhSet('water',!RH().water);$('#bJour').onclick=()=>rhSet('journal',!RH().journal);

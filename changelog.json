@@ -72,5 +72,15 @@
   "resolves": [
    "in-page media|play video within browser|what they're watching|name of what (they|I)'?r?e? watching"
   ]
+ },
+ {
+  "v": "v52",
+  "new": [
+   "my own look: little lashes, and a bow, antenna, arc reactor or halo you can pick in settings",
+   "my signature chirp when I wake up or start listening"
+  ],
+  "resolves": [
+   "accessor(y|ies)|signature (chirp|look)"
+  ]
  }
 ]
