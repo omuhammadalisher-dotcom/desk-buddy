@@ -108,9 +108,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v16</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v17</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v16</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v17</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -156,6 +156,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
+const VER='v17';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
@@ -748,6 +749,24 @@ $('#gate').addEventListener('click',()=>{
   startWake();
 });
 window.buddyTest=t=>handle(t);
+/* auto-update: check for a new version every 2 minutes and reload when the buddy is idle */
+async function checkUpdate(){
+  try{
+    const j=await (await fetch('version.json?t='+Date.now(),{cache:'no-store'})).json();
+    if(j.v&&j.v!==VER){
+      const idle=()=>!busy&&!listening&&!$('#set').classList.contains('open')&&Date.now()-last>8000;
+      if(!document.getElementById('gate')&&!idle()){setTimeout(checkUpdate,15000);return}
+      log('updating to',j.v);
+      try{sessionStorage.setItem('justUpdated',j.v)}catch(e){}
+      const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(reg)await reg.update().catch(()=>{});
+      location.reload();
+    }
+  }catch(e){}
+}
+setInterval(checkUpdate,120000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
+setTimeout(checkUpdate,3000);
+try{const u=sessionStorage.getItem('justUpdated');if(u){sessionStorage.removeItem('justUpdated');const g=document.querySelector('#gate b');if(g)g.textContent='I just got an update! Tap to wake me'}}catch(e){}
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').then(()=>{
     /* reload once so the page picks up the isolation headers from the service worker */
