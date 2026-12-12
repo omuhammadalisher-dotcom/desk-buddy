@@ -108,9 +108,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v14</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v15</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v14</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v15</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -661,7 +661,7 @@ async function handle(text){
 const face=$('#face');
 face.addEventListener('pointerdown',e=>{
   down={x:e.clientX,y:e.clientY};dragging=false;
-  holdT=setTimeout(()=>{down=null;$('#set').classList.add('open')},700);
+  holdT=setTimeout(()=>{down=null;openSet()},700);
 });
 face.addEventListener('pointermove',e=>{
   if(!down)return;
@@ -708,8 +708,18 @@ $('#key').onchange=e=>{S.key=e.target.value.trim();if(/^AIza/.test(S.key))S.prov
 $('#prov').onchange=e=>{S.prov=e.target.value;save()};
 $('#name').onchange=e=>{S.name=e.target.value.trim();save()};
 $('#forget').onclick=()=>{hist=[];saveHist();caption('Chat forgotten. Memory, to-dos and plan are kept.',2000)};
-$('#moods').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){$('#set').classList.remove('open');wake();setMood(m,2500);beep(SND[m]||SND.happy)}});
-$('#close').onclick=()=>{$('#set').classList.remove('open');startWake()};
+$('#moods').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){closeSet();wake();setMood(m,2500);beep(SND[m]||SND.happy)}});
+/* Android back gesture: closes settings; on the face it needs two swipes to leave */
+let lastBack=0;
+function openSet(){if($('#set').classList.contains('open'))return;$('#set').classList.add('open');history.pushState({set:1},'')}
+function closeSet(){if(!$('#set').classList.contains('open'))return;$('#set').classList.remove('open');if(history.state&&history.state.set)history.back();startWake()}
+window.addEventListener('popstate',()=>{
+  if($('#set').classList.contains('open')){$('#set').classList.remove('open');startWake();return}
+  if(history.state&&history.state.face)return;
+  if(Date.now()-lastBack<2500){history.back();return}
+  lastBack=Date.now();history.pushState({face:1},'');caption('Swipe back again to close me',2000);
+});
+$('#close').onclick=closeSet;
 
 function goFull(){
   const el=document.documentElement;
@@ -725,6 +735,7 @@ $('#gate').addEventListener('click',()=>{
   if(S.v.startsWith('k:'))ttsWorker().postMessage({id:0,text:''});
   if(MEM.greeted!==today()&&S.key){MEM.greeted=today();saveMem();const h=new Date().getHours();
     setTimeout(()=>{if(!busy&&!listening){busy=true;stopWake();setMood('happy');speak(`${h<12?'Good morning':h<18?'Hi':'Good evening'}${S.name?', '+S.name:''}! Want to plan your day together?`).then(()=>{setMood('');busy=false;startWake()})}},1500)}
+  history.replaceState({base:1},'');history.pushState({face:1},'');
   $('#gate').remove();last=Date.now();setMood('happy',1400);beep(SND.wake);
   startWake();
 });
