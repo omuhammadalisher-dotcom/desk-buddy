@@ -184,9 +184,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v38</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v39</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v38</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v39</small></h2>
   <h3>Theme</h3>
   <div class="row" id="themes"></div>
   <h3>Eye colour</h3>
@@ -248,7 +248,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v38';
+const VER='v39';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -476,15 +476,17 @@ async function startDance(){
       if(Math.random()<.08)hum();
     }
     d.avg=d.avg*.92+bass*.08;
-    if(now-d.lastLoud>12000||now-d.start>4*60e3)stopDance(true);
+    /* stop when the beat is gone for a few seconds, or after 90 s, so it goes back to listening */
+    if(now-Math.max(d.lastBeat,d.start)>6000||now-d.start>90e3)stopDance(true);
   },40);
 }
 function stopDance(talk){
   const d=dance;if(!d)return;dance=null;
   clearInterval(d.t);d.stream.getTracks().forEach(t=>t.stop());try{d.ctx.close()}catch(e){}
   B.classList.remove('dancing');look(0,0);log('dance: off');last=Date.now();
-  if(talk&&!asleepByUser){setMood('happy',2000);beep(SND.happy)}
-  setTimeout(startWake,400);
+  if(asleepByUser)return;
+  if(talk){setMood('happy',2000);beep(SND.happy)}
+  setTimeout(()=>{if(isLive())startLive(talk?'(Automatic message, not said by the user: you just finished dancing to their music. Say one short happy line.)':undefined);else startWake()},500);
 }
 /* ---------- feel: shake, tilt, bumps, upside down, face-down (motion sensors stay on the phone) ---------- */
 let gx=0,gy=0,gz=9.8,shakeHits=[],lastShake=0,lastBump=0,lastSay=0,facedown=false,upside=false,flatFor=0;
