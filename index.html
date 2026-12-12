@@ -71,6 +71,10 @@ button{font:inherit;cursor:pointer}
 .row button,#close,#test{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #444;background:#222;color:#eee}
 .row button.on{background:#eee;color:#111}
 .vlist{display:grid;gap:8px}
+#memv{display:grid;gap:10px;font-size:14px}#memv h4{font-size:13px;opacity:.6;font-weight:600;margin:4px 0 2px}
+#memv li{display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;padding:4px 0;border-bottom:1px solid #2a2a2a}
+#memv ul{padding:0;margin:0}#memv li.done span{text-decoration:line-through;opacity:.5}
+#memv li button{min-height:36px;min-width:36px;border-radius:8px;border:1px solid #444;background:#222;color:#eee}
 #dl{display:grid;gap:6px;font-size:14px}#dl[hidden]{display:none}
 #dlbar{height:10px;border-radius:5px;background:#333;overflow:hidden}#dlbar i{display:block;height:100%;width:0;background:var(--eye);transition:width .3s}
 #dbg{position:absolute;left:3vmin;right:3vmin;bottom:3vmin;margin:0;font:12px/1.35 monospace;color:#9fe;opacity:.85;white-space:pre-wrap;pointer-events:none}#dbg[hidden]{display:none}
@@ -104,9 +108,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v12</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v13</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v12</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v13</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -138,6 +142,8 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <input id="key" type="password" autocomplete="off" placeholder="Paste your free API key">
   <input id="name" placeholder="What should I call you?">
   <p>Get a free key at aistudio.google.com/apikey (or console.groq.com/keys). I spot which one it is by myself. Your key stays on this phone only. Without a key I still do time, date, timers and moods.</p>
+  <h3>My second brain (stored only on this phone)</h3>
+  <div id="memv"></div>
   <h3>Moods</h3>
   <div class="row" id="moods"></div>
   <button id="forget" class="row" style="min-height:44px;border-radius:12px;border:1px solid #444;background:#222;color:#eee">Forget our chat</button>
@@ -155,7 +161,48 @@ const save=()=>{try{localStorage.setItem('buddy2',JSON.stringify(S))}catch(e){}}
 if((S.ver||0)<4){S.wake=true;S.mode='chat';S.ver=4;save()}
 if(S.ver<5){S.lang='en-US';S.ver=5;save()}
 let hist=[];try{hist=JSON.parse(localStorage.getItem('buddyChat')||'[]')}catch(e){}
-const saveHist=()=>{hist=hist.slice(-20);try{localStorage.setItem('buddyChat',JSON.stringify(hist))}catch(e){}};
+/* second-brain memory: stays in this phone's storage */
+let MEM={facts:[],todos:[],plan:null,notes:[],greeted:''};
+try{Object.assign(MEM,JSON.parse(localStorage.getItem('buddyMem')||'{}'))}catch(e){}
+const saveMem=()=>{MEM.facts=MEM.facts.slice(-120);MEM.notes=MEM.notes.slice(-40);MEM.todos=MEM.todos.filter(t=>!t.done||Date.now()-t.at<3*864e5).slice(-60);try{localStorage.setItem('buddyMem',JSON.stringify(MEM))}catch(e){};renderMem()};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fuzzy=(list,q,get)=>{q=q.toLowerCase().trim();return list.findIndex(x=>get(x).toLowerCase().includes(q))>=0?list.findIndex(x=>get(x).toLowerCase().includes(q)):list.findIndex(x=>q.split(/\s+/).filter(w=>w.length>3).some(w=>get(x).toLowerCase().includes(w)))};
+function memTag(kind,val){
+  val=val.trim();if(!val)return;
+  log('memory:',kind,val.slice(0,40));
+  if(kind==='remember'){if(!MEM.facts.some(f=>f.toLowerCase()===val.toLowerCase()))MEM.facts.push(val)}
+  else if(kind==='forget'){const i=fuzzy(MEM.facts,val,x=>x);if(i>=0)MEM.facts.splice(i,1)}
+  else if(kind==='todo'){if(!MEM.todos.some(t=>!t.done&&t.t.toLowerCase()===val.toLowerCase()))MEM.todos.push({t:val,done:false,at:Date.now()})}
+  else if(kind==='done'){const open=MEM.todos.filter(t=>!t.done);const i=fuzzy(open,val,x=>x.t);if(i>=0){open[i].done=true;open[i].at=Date.now()}}
+  else if(kind==='plan'){MEM.plan={d:today(),t:val}}
+  else if(kind==='note'){MEM.notes.push({d:today(),t:val})}
+  saveMem();
+}
+function renderMem(){
+  const el=document.getElementById('memv');if(!el)return;
+  const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const li=(t,k,i,cls='')=>`<li class="${cls}"><span>${esc(t)}</span><button data-k="${k}" data-i="${i}" aria-label="Delete">✕</button></li>`;
+  const plan=MEM.plan&&MEM.plan.d===today()?MEM.plan.t:'';
+  el.innerHTML=`<div><h4>Today's plan</h4>${plan?`<ul>${li(plan,'plan',0)}</ul>`:'<p>Tell me your plan for today.</p>'}</div>
+  <div><h4>To-do</h4>${MEM.todos.length?`<ul>${MEM.todos.map((t,i)=>li(t.t,'todo',i,t.done?'done':'')).join('')}</ul>`:'<p>Nothing yet. Say "add buy milk to my list".</p>'}</div>
+  <div><h4>Things I know about you</h4>${MEM.facts.length?`<ul>${MEM.facts.map((f,i)=>li(f,'fact',i)).join('')}</ul>`:'<p>Nothing yet. Tell me about yourself, or say "remember that...".</p>'}</div>
+  <div><h4>Journal</h4>${MEM.notes.length?`<ul>${MEM.notes.slice().reverse().map((n,i)=>li(n.d+': '+n.t,'note',MEM.notes.length-1-i)).join('')}</ul>`:'<p>Empty.</p>'}</div>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('#memv button');if(!b)return;
+  const i=+b.dataset.i,k=b.dataset.k;
+  if(k==='plan')MEM.plan=null;else if(k==='todo')MEM.todos.splice(i,1);else if(k==='fact')MEM.facts.splice(i,1);else if(k==='note')MEM.notes.splice(i,1);
+  saveMem();
+});
+function memPrompt(){
+  const open=MEM.todos.filter(t=>!t.done).map(t=>'- '+t.t).join('\n')||'(empty)';
+  const doneToday=MEM.todos.filter(t=>t.done&&Date.now()-t.at<864e5).map(t=>'- '+t.t).join('\n')||'(none)';
+  const plan=MEM.plan&&MEM.plan.d===today()?MEM.plan.t:'(no plan yet today)';
+  const notes=MEM.notes.slice(-12).map(n=>n.d+': '+n.t).join('\n')||'(none)';
+  const facts=MEM.facts.map(f=>'- '+f).join('\n')||'(nothing yet)';
+  return `\n\nYou are also the user's second brain. What you know about them:\n${facts}\nToday's plan: ${plan}\nOpen to-dos:\n${open}\nDone in the last day:\n${doneToday}\nRecent journal notes:\n${notes}\n\nKeep this up to date with silent tags placed after your spoken words (never read tags aloud or mention them):\n[remember: short fact] for lasting things worth knowing (preferences, people, goals, routines, important dates). [forget: words from a fact] when they ask you to forget it or it is no longer true.\n[todo: task] to add a task, [done: words from a task] when they finish it.\n[plan: short summary] when you agree on today's plan.\n[note: one line] for notable things about their day.\nUse their plan, to-dos and notes to actually help: suggest what to do next, check in on goals, keep them on track. Never invent facts about them.`;
+}
+const saveHist=()=>{hist=hist.slice(-30);try{localStorage.setItem('buddyChat',JSON.stringify(hist))}catch(e){}};
 
 let dragging=false,holdT,down=null,lastTap=0,tapT=null;
 let asleepByUser=false;
@@ -486,9 +533,9 @@ async function* sse(r){
 async function geminiStream(system){
   const base={systemInstruction:{parts:[{text:system}]},
     contents:hist.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),
-    generationConfig:{maxOutputTokens:400}};
+    generationConfig:{maxOutputTokens:700}};
   const tries=gemOk?[gemOk]:[];
-  for(const model of ['gemini-flash-lite-latest','gemini-flash-latest','gemini-2.5-flash-lite','gemini-2.5-flash'])
+  for(const model of ['gemini-flash-latest','gemini-flash-lite-latest','gemini-2.5-flash','gemini-2.5-flash-lite'])
     for(const nothink of [true,false])tries.push({model,nothink});
   let r,last;
   for(const t of tries){
@@ -506,14 +553,15 @@ async function geminiStream(system){
 }
 async function ask(text,onStart,onSentence){
   const d=new Date();
-  const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so keep replies short: usually one or two short sentences, and make the first sentence very short. No lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful. The user's words come from speech recognition, so guess sensibly if a word looks wrong. Reply in the language the user speaks.
+  const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so keep replies short: usually one to three short sentences, and make the first sentence very short. Give longer answers only when they ask for detail. No lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful. The user's words come from speech recognition, so guess sensibly if a word looks wrong. Reply in the language the user speaks.
 Start every reply with exactly one mood tag in square brackets, chosen from: [happy] [sad] [angry] [wow] [sleepy] [love] [thinking]. If the user asks for a timer or reminder, add a tag like [timer:300] with the seconds right after the mood tag.
-It is ${d.toLocaleString()} for the user.`;
+It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.`+memPrompt();
   hist.push({role:'user',content:text});
   let full='',buf='',started=false;
   const feed=piece=>{
     full+=piece;buf+=piece;
-    buf=buf.replace(/\[timer:(\d+)\]/g,(_,x)=>{setTimer(+x);return''});
+    buf=buf.replace(/\[timer:\s*(\d+)\]/g,(_,x)=>{setTimer(+x);return''});
+    buf=buf.replace(/\[(remember|forget|todo|done|plan|note):([^\]]*)\]/gi,(_,k,v)=>{memTag(k.toLowerCase(),v);return''});
     if(!started){
       const m=buf.match(/^\s*\[(\w+)\]\s*/);
       if(m){started=true;onStart(MOODS.includes(m[1])?m[1]:'happy');buf=buf.slice(m[0].length)}
@@ -521,7 +569,7 @@ It is ${d.toLocaleString()} for the user.`;
       else return;
     }
     let k;
-    while((k=buf.search(/[.!?]+["')]*\s/))>=0){
+    while(!/\[[^\]]*$/.test(buf)&&(k=buf.search(/[.!?]+["')]*\s/))>=0){
       const end=buf.slice(k).match(/^[.!?]+["')]*\s/)[0].length+k;
       onSentence(clean(buf.slice(0,end)));buf=buf.slice(end);
     }
@@ -621,7 +669,7 @@ $('#bSqueak').onclick=()=>{S.squeak=!S.squeak;save();apply();speak('How about no
 $('#key').onchange=e=>{S.key=e.target.value.trim();if(/^AIza/.test(S.key))S.prov='gemini';else if(/^gsk_/.test(S.key))S.prov='groq';save();apply();if(S.key)speak('Yay, I have a brain now! Tap me and ask me anything.')};
 $('#prov').onchange=e=>{S.prov=e.target.value;save()};
 $('#name').onchange=e=>{S.name=e.target.value.trim();save()};
-$('#forget').onclick=()=>{hist=[];saveHist();caption('Chat forgotten.',1500)};
+$('#forget').onclick=()=>{hist=[];saveHist();caption('Chat forgotten. Memory, to-dos and plan are kept.',2000)};
 $('#moods').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){$('#set').classList.remove('open');wake();setMood(m,2500);beep(SND[m]||SND.happy)}});
 $('#close').onclick=()=>{$('#set').classList.remove('open');startWake()};
 
@@ -637,6 +685,8 @@ $('#gate').addEventListener('click',()=>{
   try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
   goFull();keepAwake();
   if(S.v.startsWith('k:'))ttsWorker().postMessage({id:0,text:''});
+  if(MEM.greeted!==today()&&S.key){MEM.greeted=today();saveMem();const h=new Date().getHours();
+    setTimeout(()=>{if(!busy&&!listening){busy=true;stopWake();setMood('happy');speak(`${h<12?'Good morning':h<18?'Hi':'Good evening'}${S.name?', '+S.name:''}! Want to plan your day together?`).then(()=>{setMood('');busy=false;startWake()})}},1500)}
   $('#gate').remove();last=Date.now();setMood('happy',1400);beep(SND.wake);
   startWake();
 });
@@ -647,7 +697,7 @@ if('serviceWorker' in navigator){
     if(!window.crossOriginIsolated&&!sessionStorage.getItem('coi')){sessionStorage.setItem('coi','1');navigator.serviceWorker.ready.then(()=>location.reload())}
   }).catch(()=>{});
 }
-apply();
+apply();renderMem();
 }
 </script>
 </body>
