@@ -63,6 +63,9 @@ body.noclock #clock{display:none}
 #you .dots i{width:.42em;height:.42em;border-radius:50%;background:#111;opacity:.35;animation:dot 1s infinite}
 #you .dots i:nth-child(2){animation-delay:.15s}#you .dots i:nth-child(3){animation-delay:.3s}
 @keyframes dot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:.8;transform:translateY(-.15em)}}
+#claudecard{position:absolute;bottom:24vmin;left:50%;transform:translate(-50%,12px);max-width:min(80vw,520px);display:grid;gap:2px;text-align:left;padding:.6em 1em;border-radius:1em;border:0;background:#fff;color:#222;font-size:clamp(13px,3vmin,18px);box-shadow:0 6px 24px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .3s,transform .3s cubic-bezier(.2,.9,.3,1.3);z-index:3}
+#claudecard.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+#claudecard span{opacity:.65;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 body.nowords #say,body.nowords #you{display:none}
 #timer{position:absolute;top:5vmin;right:5vmin;font-size:5vmin;font-weight:700;font-variant-numeric:tabular-nums}
 #gate{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:var(--bg);text-align:center;padding:24px;z-index:5}
@@ -109,6 +112,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   </div>
   <div id="say"></div>
   <div id="you"></div>
+  <button id="claudecard"><b>Saved for Claude ✨ tap to open</b><span></span></button>
   <div id="timer"></div>
   <div id="dlbadge"></div>
   <div id="ear" title="Listening"></div>
@@ -116,9 +120,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v19</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v20</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v19</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v20</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -171,7 +175,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v19';
+const VER='v20';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
@@ -184,9 +188,9 @@ if(S.ver<5){S.lang='en-US';S.ver=5;save()}
 if(!S.nsec){const a=new Uint8Array(18);crypto.getRandomValues(a);S.nsec='buddy-'+[...a].map(x=>x.toString(16).padStart(2,'0')).join('');save()}
 let hist=[];try{hist=JSON.parse(localStorage.getItem('buddyChat')||'[]')}catch(e){}
 /* second-brain memory: stays in this phone's storage */
-let MEM={facts:[],todos:[],plan:null,notes:[],greeted:''};
+let MEM={facts:[],todos:[],plan:null,notes:[],greeted:'',claude:[]};
 try{Object.assign(MEM,JSON.parse(localStorage.getItem('buddyMem')||'{}'))}catch(e){}
-const saveMem=()=>{MEM.facts=MEM.facts.slice(-120);MEM.notes=MEM.notes.slice(-40);MEM.todos=MEM.todos.filter(t=>!t.done||Date.now()-t.at<3*864e5).slice(-60);try{localStorage.setItem('buddyMem',JSON.stringify(MEM))}catch(e){};renderMem()};
+const saveMem=()=>{MEM.facts=MEM.facts.slice(-120);MEM.notes=MEM.notes.slice(-40);MEM.claude=(MEM.claude||[]).slice(-40);MEM.todos=MEM.todos.filter(t=>!t.done||Date.now()-t.at<3*864e5).slice(-60);try{localStorage.setItem('buddyMem',JSON.stringify(MEM))}catch(e){};renderMem()};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const fuzzy=(list,q,get)=>{q=q.toLowerCase().trim();return list.findIndex(x=>get(x).toLowerCase().includes(q))>=0?list.findIndex(x=>get(x).toLowerCase().includes(q)):list.findIndex(x=>q.split(/\s+/).filter(w=>w.length>3).some(w=>get(x).toLowerCase().includes(w)))};
 function memTag(kind,val){
@@ -198,7 +202,8 @@ function memTag(kind,val){
   else if(kind==='done'){const open=MEM.todos.filter(t=>!t.done);const i=fuzzy(open,val,x=>x.t);if(i>=0){open[i].done=true;open[i].at=Date.now()}}
   else if(kind==='plan'){MEM.plan={d:today(),t:val}}
   else if(kind==='note'){MEM.notes.push({d:today(),t:val})}
-  if(S.nurl&&/^(todo|plan|note)$/.test(kind))notion('append',{text:val,kind}).catch(e=>log('notion save failed:',e.message));
+  else if(kind==='claude'){MEM.claude.push({t:val,at:Date.now()});showClaudeCard(val)}
+  if(S.nurl&&/^(todo|plan|note|claude)$/.test(kind))notion('append',{text:val,kind:kind==='claude'?'for Claude':kind}).catch(e=>log('notion save failed:',e.message));
   saveMem();
 }
 function renderMem(){
@@ -208,15 +213,24 @@ function renderMem(){
   const plan=MEM.plan&&MEM.plan.d===today()?MEM.plan.t:'';
   el.innerHTML=`<div><h4>Today's plan</h4>${plan?`<ul>${li(plan,'plan',0)}</ul>`:'<p>Tell me your plan for today.</p>'}</div>
   <div><h4>To-do</h4>${MEM.todos.length?`<ul>${MEM.todos.map((t,i)=>li(t.t,'todo',i,t.done?'done':'')).join('')}</ul>`:'<p>Nothing yet. Say "add buy milk to my list".</p>'}</div>
+  <div><h4>For Claude</h4>${MEM.claude.length?`<ul>${MEM.claude.map((c,i)=>`<li><span>${esc(c.t)}</span><span class="row"><button data-open="${i}" aria-label="Open in Claude">Open</button><button data-k="claude" data-i="${i}" aria-label="Delete">✕</button></span></li>`).join('')}</ul>`:'<p>Nothing yet. Say "ask Claude to build...".</p>'}</div>
   <div><h4>Things I know about you</h4>${MEM.facts.length?`<ul>${MEM.facts.map((f,i)=>li(f,'fact',i)).join('')}</ul>`:'<p>Nothing yet. Tell me about yourself, or say "remember that...".</p>'}</div>
   <div><h4>Journal</h4>${MEM.notes.length?`<ul>${MEM.notes.slice().reverse().map((n,i)=>li(n.d+': '+n.t,'note',MEM.notes.length-1-i)).join('')}</ul>`:'<p>Empty.</p>'}</div>`;
 }
 document.addEventListener('click',e=>{
+  const o=e.target.closest('#memv button[data-open]');if(o){openClaude(MEM.claude[+o.dataset.open].t);return}
   const b=e.target.closest('#memv button');if(!b)return;
   const i=+b.dataset.i,k=b.dataset.k;
-  if(k==='plan')MEM.plan=null;else if(k==='todo')MEM.todos.splice(i,1);else if(k==='fact')MEM.facts.splice(i,1);else if(k==='note')MEM.notes.splice(i,1);
+  if(k==='plan')MEM.plan=null;else if(k==='todo')MEM.todos.splice(i,1);else if(k==='fact')MEM.facts.splice(i,1);else if(k==='note')MEM.notes.splice(i,1);else if(k==='claude')MEM.claude.splice(i,1);
   saveMem();
 });
+/* hand-off to Claude: saved here (and to Notion); one tap opens Claude with it ready to send */
+function openClaude(t){window.open('https://claude.ai/new?q='+encodeURIComponent(t),'_blank')}
+let claudeT;
+function showClaudeCard(t){
+  const c=$('#claudecard');c.dataset.t=t;c.querySelector('span').textContent=t;c.classList.add('on');
+  clearTimeout(claudeT);claudeT=setTimeout(()=>c.classList.remove('on'),20000);
+}
 /* Notion, through the user's own Google Apps Script bridge (Notion blocks direct calls from web pages) */
 async function notion(action,args){
   if(!S.nurl)throw new Error('Notion is not connected');
@@ -310,7 +324,7 @@ function memPrompt(){
   const plan=MEM.plan&&MEM.plan.d===today()?MEM.plan.t:'(no plan yet today)';
   const notes=MEM.notes.slice(-12).map(n=>n.d+': '+n.t).join('\n')||'(none)';
   const facts=MEM.facts.map(f=>'- '+f).join('\n')||'(nothing yet)';
-  return `\n\nYou are also the user's second brain. What you know about them:\n${facts}\nToday's plan: ${plan}\nOpen to-dos:\n${open}\nDone in the last day:\n${doneToday}\nRecent journal notes:\n${notes}\n\nKeep this up to date with silent tags placed after your spoken words (never read tags aloud or mention them):\n[remember: short fact] for lasting things worth knowing (preferences, people, goals, routines, important dates). [forget: words from a fact] when they ask you to forget it or it is no longer true.\n[todo: task] to add a task, [done: words from a task] when they finish it.\n[plan: short summary] when you agree on today's plan.\n[note: one line] for notable things about their day.\n${S.nurl?`\nYou can use the user's Notion. Pages you can open: ${notionIndex&&notionIndex.length?notionIndex.join(' | '):'(unknown, search to find them)'}. To look something up, end your reply with [notion_read: exact page title] (you may use several read tags at once) or [notion_search: words]; [notion_search: ] with nothing lists every page. For broad questions like what is in my Notion, read the most relevant pages straight away instead of only the Buddy page. You will get the results and then answer, so say only one short line like \"Let me check Notion\" first. Your plans, to-dos and journal notes are saved to their Notion Buddy page automatically. To save anything else there use [notion_save: text].`:''}\nUse their plan, to-dos and notes to actually help: suggest what to do next, check in on goals, keep them on track. Never invent facts about them.`;
+  return `\n\nYou are also the user's second brain. What you know about them:\n${facts}\nToday's plan: ${plan}\nOpen to-dos:\n${open}\nDone in the last day:\n${doneToday}\nRecent journal notes:\n${notes}\n\nKeep this up to date with silent tags placed after your spoken words (never read tags aloud or mention them):\n[remember: short fact] for lasting things worth knowing (preferences, people, goals, routines, important dates). [forget: words from a fact] when they ask you to forget it or it is no longer true.\n[todo: task] to add a task, [done: words from a task] when they finish it.\n[plan: short summary] when you agree on today's plan.\n[note: one line] for notable things about their day.\n[claude: a clear, complete request written for Claude, with every detail they gave] when they want Claude to do something: \"ask Claude to...\", \"tell Claude...\", \"save this for Claude\", \"you do it\" or \"we need to build...\" for coding, building, research or other big work you can't do yourself. Then just say a short line like \"Saved it for Claude!\". If they only say \"save it for later\" about an everyday task, use [todo:] instead.\n${S.nurl?`\nYou can use the user's Notion. Pages you can open: ${notionIndex&&notionIndex.length?notionIndex.join(' | '):'(unknown, search to find them)'}. To look something up, end your reply with [notion_read: exact page title] (you may use several read tags at once) or [notion_search: words]; [notion_search: ] with nothing lists every page. For broad questions like what is in my Notion, read the most relevant pages straight away instead of only the Buddy page. You will get the results and then answer, so say only one short line like \"Let me check Notion\" first. Your plans, to-dos and journal notes are saved to their Notion Buddy page automatically. To save anything else there use [notion_save: text].`:''}\nUse their plan, to-dos and notes to actually help: suggest what to do next, check in on goals, keep them on track. Never invent facts about them.`;
 }
 const saveHist=()=>{hist=hist.slice(-30);try{localStorage.setItem('buddyChat',JSON.stringify(hist))}catch(e){}};
 
@@ -640,6 +654,7 @@ function local(t){
   let m=s.match(/(?:timer|remind me).*?(\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*(second|sec|minute|min|hour)/);
   if(m){const n=+m[1]||NUM[m[1]]||1,u=m[2][0]==='s'?1:m[2][0]==='m'?60:3600;setTimer(n*u);return['happy',`Okay, timer set for ${n} ${m[2].replace(/^sec$/,'second').replace(/^min$/,'minute')}${n>1?'s':''}.`]}
   if(/(cancel|stop) (the )?timer/.test(s)){clearInterval(timerI);$('#timer').textContent='';return['happy','Timer cancelled.']}
+  if(/\b(open|show|send( it)? to) claude\b/.test(s)&&MEM.claude&&MEM.claude.length){showClaudeCard(MEM.claude.at(-1).t);return['happy','Tap the card and Claude opens with it ready.']}
   if(/^(good morning|morning briefing|briefing|brief me|what'?s my day( look like)?)\b/.test(s)){setTimeout(()=>{busy=false;briefing()},0);return['happy','']}
   if(/go to sleep|good ?night|stop listening|be quiet/.test(s)){asleepByUser=true;setTimeout(()=>{asleep=true;B.classList.add('asleep');beep(SND.sleep)},2200);return['sleepy','Okay, sleeping. Say hey buddy to wake me.']}
   for(const c of [['blue',0],['green',1],['yellow',2],['pink',3],['orange',4],['white',5]])
@@ -693,7 +708,7 @@ It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'nu
   const feed=piece=>{
     full+=piece;buf+=piece;
     buf=buf.replace(/\[timer:\s*(\d+)\]/g,(_,x)=>{setTimer(+x);return''});
-    buf=buf.replace(/\[(remember|forget|todo|done|plan|note):([^\]]*)\]/gi,(_,k,v)=>{memTag(k.toLowerCase(),v);return''});
+    buf=buf.replace(/\[(remember|forget|todo|done|plan|note|claude):([^\]]*)\]/gi,(_,k,v)=>{memTag(k.toLowerCase(),v);return''});
     buf=buf.replace(/\[notion_(search|read|save):([^\]]*)\]/gi,(_,k,v)=>{tools.push([k.toLowerCase(),v.trim()]);return''});
     if(!started){
       const m=buf.match(/^\s*\[(\w+)\]\s*/);
@@ -804,6 +819,8 @@ face.addEventListener('contextmenu',e=>e.preventDefault());
 /* ---------- settings ---------- */
 $('#cols').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.eye=c;save();apply()}});
 $('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
+$('#claudecard').addEventListener('pointerdown',e=>e.stopPropagation());
+$('#claudecard').onclick=e=>{e.stopPropagation();const c=$('#claudecard');openClaude(c.dataset.t);c.classList.remove('on')};
 $('#bWords').onclick=()=>{S.words=!S.words;save();apply()};
 $('#patience').onchange=e=>{S.patience=e.target.value;save()};
 $('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
