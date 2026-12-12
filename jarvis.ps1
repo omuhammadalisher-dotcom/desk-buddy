@@ -1,5 +1,5 @@
 # Desk Buddy - Jarvis PC helper
-# Lets your desk buddy open apps, websites and recent VS Code folders, start your coding setup, control media/volume,
+# Lets your desk buddy open apps, websites and recent VS Code folders, start your coding setup, control media/volume (including an exact level),
 # lock this PC, and close distraction apps from a fixed list.
 # Safety: only the fixed list of actions below can run (no typing, no file access beyond VS Code's recent list, no shell commands),
 # every command must be signed with your pairing code, and sleep/shutdown/restart need a "yes" first.
@@ -194,6 +194,20 @@ function Find-App($name) {
   foreach ($k in $apps.Keys) { if ($n -eq $k -or $n -like "*$k*") { return $k } }
   return $null
 }
+# Any other app: look it up in the Start menu by name (the same list you see when you press the Windows key) and open it from there.
+function Find-StartApp($name) {
+  $n = ($name + '').ToLower().Trim(); if ($n.Length -lt 2) { return $null }
+  $all = @(); try { $all = @(Get-StartApps | Where-Object { $_.Name -notmatch 'uninstall|readme|release notes|documentation' }) } catch { }
+  $hit = $all | Where-Object { $_.Name.ToLower() -eq $n } | Select-Object -First 1
+  if (-not $hit) { $hit = $all | Where-Object { $_.Name.ToLower() -like "$n*" } | Sort-Object { $_.Name.Length } | Select-Object -First 1 }
+  if (-not $hit) { $hit = $all | Where-Object { $_.Name.ToLower() -like "*$n*" } | Sort-Object { $_.Name.Length } | Select-Object -First 1 }
+  if ($hit) { return @{ name = $hit.Name; target = "shell:AppsFolder\$($hit.AppID)" } }
+  $dirs = @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs")
+  $lnks = @(foreach ($d in $dirs) { if (Test-Path $d) { Get-ChildItem $d -Recurse -Filter *.lnk -ErrorAction SilentlyContinue } }) | Where-Object { $_.BaseName -notmatch 'uninstall|readme' }
+  $l = $lnks | Where-Object { $_.BaseName.ToLower() -like "*$n*" } | Sort-Object { $_.BaseName.Length } | Select-Object -First 1
+  if ($l) { return @{ name = $l.BaseName; target = $l.FullName } }
+  return $null
+}
 # ---- focus: the only apps Jarvis may close. Closing works like clicking X, so an app with unsaved work asks you first.
 $distract = [ordered]@{
   'discord' = @('Discord'); 'whatsapp' = @('WhatsApp', 'WhatsApp.Root'); 'telegram' = @('Telegram'); 'steam' = @('steam'); 'epic games' = @('EpicGamesLauncher')
@@ -232,7 +246,11 @@ function Run($a, $arg, $n, $confirmed) {
     'ping'   { return "online ($env:COMPUTERNAME)" }
     'open_app' {
       $k = Find-App $arg
-      if (-not $k) { return "I can't open '$arg'. I can open: " + (($apps.Keys) -join ', ') }
+      if (-not $k) {
+        $f = Find-StartApp $arg
+        if ($f) { try { Start-Process $f.target -ErrorAction Stop; return "opened $($f.name)" } catch { return "found $($f.name) but Windows would not open it" } }
+        return "I couldn't find an app called '$arg' in the Start menu"
+      }
       if ($k -eq 'discord') { try { Start-Process "$env:LOCALAPPDATA\Discord\Update.exe" -ArgumentList '--processStart Discord.exe'; return 'opened Discord' } catch { return 'Discord is not installed' } }
       if (Open-First $apps[$k]) { return "opened $k" } else { return "$k does not seem to be installed" }
     }
@@ -276,6 +294,12 @@ function Run($a, $arg, $n, $confirmed) {
     'volume_up' { Key 0xAF ([math]::Max(1, [math]::Min(25, $n))); return 'volume up' }
     'volume_down' { Key 0xAE ([math]::Max(1, [math]::Min(25, $n))); return 'volume down' }
     'mute' { Key 0xAD; return 'mute toggled' }
+    'set_volume' {
+      # Presses the normal volume keys: all the way down, then up in 2% steps (you'll see the usual volume pop-up).
+      $p = 0; if (-not [int]::TryParse(($arg + '').Trim().TrimEnd('%'), [ref]$p)) { return 'what volume? say a number from 0 to 100' }
+      $p = [math]::Max(0, [math]::Min(100, $p)); Key 0xAE 50; $up = [math]::Round($p / 2); if ($up -gt 0) { Key 0xAF $up }
+      return "volume set to $($up * 2)%"
+    }
     'show_desktop' { (New-Object -ComObject Shell.Application).ToggleDesktop(); return 'showing the desktop' }
     'lock' { Start-Process rundll32.exe 'user32.dll,LockWorkStation'; return 'locked the PC' }
     'sleep' { if (-not $confirmed) { return 'needs a yes first' }; Add-Type -AssemblyName System.Windows.Forms; Start-Job { Start-Sleep 3; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false) } | Out-Null; return 'going to sleep in 3 seconds' }

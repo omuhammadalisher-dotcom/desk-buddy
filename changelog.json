@@ -154,5 +154,16 @@
   "resolves": [
    "wrap.?up|daily (summary|recap|journal)|evening check.?in|how (was|did) my week"
   ]
+ },
+ {
+  "v": "v63",
+  "new": [
+   "smarter Jarvis: open almost any app on your PC by name (I look it up in the Start menu)",
+   "set the PC volume to an exact level ('set the volume to 30'), and 'lock my PC' now goes through the moment you say it",
+   "mood memory: tell me how you feel any time and I remember your week, ask about the reasons you gave, and check in gently if a day was hard (moods stay on this phone; see them in settings under Mood this week)"
+  ],
+  "resolves": [
+   "volume|lock (my )?(pc|computer)|open (any|other|more) apps?|mood|how (i|I) feel|check(s)? in on me"
+  ]
  }
 ]
