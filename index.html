@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>Desk buddy</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<style>
+:root{--eye:#38f2ff;--bg:#000}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+body{font:16px/1.4 system-ui,sans-serif;color:var(--eye)}
+#face{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column}
+#eyes{display:flex;gap:16vmin;transition:transform .35s cubic-bezier(.3,1.4,.5,1)}
+.eye{position:relative;width:26vmin;height:34vmin;border-radius:7vmin;background:var(--eye);overflow:hidden;transition:transform .09s ease-in,height .25s,border-radius .25s,background .3s;box-shadow:0 0 6vmin -1vmin var(--eye)}
+.eye.shut{transform:scaleY(.06)}
+.lid{position:absolute;left:-20%;width:140%;height:100%;background:var(--bg);transition:transform .3s}
+.lid.top{top:0;transform:translateY(-101%)}
+.lid.bot{bottom:0;border-radius:50% 50% 0 0;transform:translateY(101%)}
+body.happy .lid.bot,body.love .lid.bot{transform:translateY(42%)}
+body.sleepy .lid.top{transform:translateY(-52%)}
+body.angry .l .lid.top{transform:translateY(-70%) rotate(18deg)}
+body.angry .r .lid.top{transform:translateY(-70%) rotate(-18deg)}
+body.sad .l .lid.top{transform:translateY(-72%) rotate(-14deg)}
+body.sad .r .lid.top{transform:translateY(-72%) rotate(14deg)}
+body.wow .eye{height:40vmin;border-radius:50%}
+body.love .eye{background:#ff5fa2;box-shadow:0 0 6vmin -1vmin #ff5fa2}
+body.thinking .l .lid.bot{transform:translateY(70%)}
+body.thinking .r .lid.top{transform:translateY(-75%)}
+body.listening .eye{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 12vmin 1vmin var(--eye)}}
+body.asleep .eye{transform:scaleY(.06)}
+#mouth{margin-top:6vmin;width:12vmin;height:2.2vmin;border-radius:3vmin;background:var(--eye);opacity:0;transition:opacity .2s,width .2s}
+body.talking #mouth{opacity:1;animation:talk .18s infinite alternate}
+body.happy.talking #mouth{width:16vmin}
+@keyframes talk{to{height:6vmin}}
+#zz{position:absolute;top:18%;right:22%;font-size:7vmin;font-weight:700;opacity:0}
+body.asleep #zz{animation:zz 2.4s infinite}
+@keyframes zz{0%{opacity:0;transform:translate(0,0)}40%{opacity:1}100%{opacity:0;transform:translate(4vmin,-8vmin)}}
+#clock{position:absolute;bottom:6vmin;font-size:6vmin;font-weight:600;opacity:.5;font-variant-numeric:tabular-nums}
+body.noclock #clock{display:none}
+#say{position:absolute;top:5vmin;left:6vmin;right:6vmin;text-align:center;font-size:clamp(15px,4vmin,26px);opacity:0;transition:opacity .3s;color:#fff}
+#say.on{opacity:.85}
+#timer{position:absolute;top:5vmin;right:5vmin;font-size:5vmin;font-weight:700;font-variant-numeric:tabular-nums}
+#gate{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:var(--bg);text-align:center;padding:24px;z-index:5}
+#gate b{font-size:28px}#gate span{opacity:.7;max-width:30em}
+#set{position:fixed;inset:auto 0 0 0;max-height:92%;overflow:auto;background:#111;color:#eee;padding:20px 20px 28px;border-radius:18px 18px 0 0;z-index:6;transform:translateY(105%);transition:transform .3s;display:grid;gap:14px;touch-action:pan-y}
+#set.open{transform:none}
+#set h2{font-size:18px}#set h3{font-size:14px;opacity:.7;font-weight:600}
+.sw{display:flex;gap:12px;flex-wrap:wrap}
+.sw button{width:44px;height:44px;border-radius:50%;border:3px solid transparent}
+.sw button.on{border-color:#fff}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer}
+.row button,#close,#test{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #444;background:#222;color:#eee}
+.row button.on{background:#eee;color:#111}
+input,select{width:100%;min-height:44px;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid #444;background:#000;color:#eee}
+#set p{font-size:13px;opacity:.6}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation:none!important}}
+</style>
+</head>
+<body class="noclock">
+<div id="face">
+  <div id="eyes">
+    <div class="eye l"><div class="lid top"></div><div class="lid bot"></div></div>
+    <div class="eye r"><div class="lid top"></div><div class="lid bot"></div></div>
+  </div>
+  <div id="mouth"></div>
+  <div id="say"></div>
+  <div id="timer"></div>
+  <div id="clock"></div>
+  <div id="zz">z</div>
+</div>
+<div id="gate"><b>Tap to wake me up</b><span>Tap me to talk. Double tap to tickle me. Hold for settings.</span></div>
+<div id="set" role="dialog" aria-label="Settings">
+  <h2>Buddy settings</h2>
+  <h3>Eye colour</h3>
+  <div class="sw" id="cols"></div>
+  <div class="row">
+    <button id="bClock">Clock</button>
+    <button id="bSound">Beeps</button>
+    <button id="bWake">Hey buddy (beta)</button>
+    <button id="bFull">Full screen</button>
+  </div>
+  <h3>Voice</h3>
+  <select id="voice"></select>
+  <button id="test">Test voice</button>
+  <h3>Brain</h3>
+  <select id="prov">
+    <option value="groq">Groq (free, very fast)</option>
+    <option value="gemini">Google Gemini (free)</option>
+  </select>
+  <input id="key" type="password" autocomplete="off" placeholder="Paste your free API key">
+  <input id="name" placeholder="What should I call you?">
+  <p>Free keys: console.groq.com/keys or aistudio.google.com/apikey. Your key stays on this phone only. Without a key I still do time, date, timers and moods.</p>
+  <h3>Moods</h3>
+  <div class="row" id="moods"></div>
+  <button id="forget" class="row" style="min-height:44px;border-radius:12px;border:1px solid #444;background:#222;color:#eee">Forget our chat</button>
+  <button id="close">Done</button>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s), B=document.body, eyes=$('#eyes');
+const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
+const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
+const ALL=[...MOODS,'listening'];
+let S={eye:COLS[0],clock:false,sound:true,wake:false,voice:'',key:'',prov:'groq',name:''};
+try{Object.assign(S,JSON.parse(localStorage.getItem('buddy2')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('buddy2',JSON.stringify(S))}catch(e){}};
+let hist=[];try{hist=JSON.parse(localStorage.getItem('buddyChat')||'[]')}catch(e){}
+const saveHist=()=>{hist=hist.slice(-20);try{localStorage.setItem('buddyChat',JSON.stringify(hist))}catch(e){}};
+
+let dragging=false,holdT,down=null,lastTap=0,tapT=null;
+let mood='',moodT,last=Date.now(),asleep=false,ac,busy=false,listening=false;
+
+/* ---------- face ---------- */
+function apply(){
+  document.documentElement.style.setProperty('--eye',S.eye);
+  B.classList.toggle('noclock',!S.clock);
+  $('#bClock').classList.toggle('on',S.clock);
+  $('#bSound').classList.toggle('on',S.sound);
+  $('#bWake').classList.toggle('on',S.wake);
+  $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
+  $('#key').value=S.key;$('#prov').value=S.prov;$('#name').value=S.name;
+}
+$('#moods').innerHTML=MOODS.map(m=>`<button data-m="${m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('');
+function setMood(m,ms){
+  B.classList.remove(...ALL);mood=m||'';
+  if(m)B.classList.add(m);
+  clearTimeout(moodT);
+  if(m&&ms)moodT=setTimeout(()=>setMood(''),ms);
+}
+function blink(){
+  if(asleep)return;
+  const e=document.querySelectorAll('.eye');
+  e.forEach(x=>x.classList.add('shut'));
+  setTimeout(()=>e.forEach(x=>x.classList.remove('shut')),120);
+}
+function look(x,y){eyes.style.transform=`translate(${x}vmin,${y}vmin)`}
+let sayT;
+function caption(t,ms){const el=$('#say');el.textContent=t;el.classList.add('on');clearTimeout(sayT);if(ms)sayT=setTimeout(()=>el.classList.remove('on'),ms)}
+
+/* ---------- beeps ---------- */
+function beep(notes){
+  if(!S.sound||!ac)return;
+  let t=ac.currentTime;
+  notes.forEach(([f,d])=>{
+    const o=ac.createOscillator(),g=ac.createGain();
+    o.type='square';o.frequency.value=f;
+    g.gain.setValueAtTime(.06,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
+    o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d);t+=d*.8;
+  });
+}
+const SND={happy:[[880,.08],[1320,.12]],wow:[[600,.06],[1200,.18]],wake:[[400,.08],[600,.08],[900,.12]],sleep:[[700,.12],[450,.2]],sad:[[500,.15],[380,.25]],angry:[[180,.1],[160,.15]],listen:[[1000,.06]],alarm:[[1200,.15],[900,.15],[1200,.15],[900,.15]]};
+
+function wake(){
+  last=Date.now();
+  if(asleep){asleep=false;B.classList.remove('asleep');setMood('wow',900);beep(SND.wake);return true}
+  return false;
+}
+
+/* ---------- idle life ---------- */
+(function life(){
+  const idle=(Date.now()-last)/1000;
+  if(!asleep&&!busy){
+    if(idle>180){asleep=true;setMood('');look(0,3);B.classList.add('asleep');beep(SND.sleep)}
+    else{
+      if(idle>90&&!mood)setMood('sleepy');
+      if(Math.random()<.7)blink();
+      if(Math.random()<.15)setTimeout(blink,250);
+      if(!dragging&&Math.random()<.5)look((Math.random()*2-1)*7,(Math.random()*2-1)*4);
+      else if(!dragging&&Math.random()<.5)look(0,0);
+      if(!mood&&Math.random()<.04)setMood(Math.random()<.5?'happy':'wow',1500);
+    }
+  }
+  setTimeout(life,1800+Math.random()*2600);
+})();
+(function tick(){
+  const d=new Date();
+  $('#clock').textContent=d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  setTimeout(tick,(60-d.getSeconds())*1000);
+})();
+
+/* ---------- speaking ---------- */
+const synth=window.speechSynthesis;
+function voices(){
+  if(!synth)return;
+  const v=synth.getVoices();
+  $('#voice').innerHTML='<option value="">Default voice</option>'+v.map(x=>`<option value="${x.name.replace(/"/g,'&quot;')}">${x.name.replace(/</g,'&lt;')} (${x.lang})</option>`).join('');
+  $('#voice').value=S.voice;
+}
+if(synth){voices();synth.onvoiceschanged=voices}
+function speak(text){
+  return new Promise(res=>{
+    caption(text);
+    if(!synth){setTimeout(()=>{$('#say').classList.remove('on');res()},2500);return}
+    synth.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    const v=synth.getVoices().find(x=>x.name===S.voice);if(v)u.voice=v;
+    u.pitch=1.4;u.rate=1.05;
+    B.classList.add('talking');
+    const done=()=>{B.classList.remove('talking');sayT=setTimeout(()=>$('#say').classList.remove('on'),1500);res()};
+    u.onend=done;u.onerror=done;
+    synth.speak(u);
+  });
+}
+
+/* ---------- listening ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec,wakeRec;
+function listen(){
+  if(!SR){speak("Sorry, this browser can't hear me. Try Chrome.");setMood('sad',2000);return}
+  if(listening||busy)return;
+  if(wakeRec)try{wakeRec.abort()}catch(e){}
+  synth&&synth.cancel();
+  listening=true;setMood('listening');beep(SND.listen);caption('Listening...');
+  rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;rec.maxAlternatives=1;
+  let final='';
+  rec.onresult=e=>{let t='';for(const r of e.results){t+=r[0].transcript;if(r.isFinal)final=t}caption(t)};
+  rec.onerror=e=>{if(e.error==='not-allowed')speak('I need microphone permission. Tap allow when Chrome asks.')};
+  rec.onend=()=>{
+    listening=false;setMood('');
+    if(final.trim())handle(final.trim());
+    else{$('#say').classList.remove('on');startWake()}
+  };
+  try{rec.start()}catch(e){listening=false;setMood('')}
+}
+/* optional "hey buddy" wake word: keeps listening in the background while open */
+function startWake(){
+  if(!S.wake||!SR||listening||busy||document.hidden)return;
+  try{wakeRec&&wakeRec.abort()}catch(e){}
+  wakeRec=new SR();wakeRec.lang=navigator.language||'en-US';wakeRec.continuous=true;wakeRec.interimResults=true;
+  wakeRec.onresult=e=>{
+    const t=[...e.results].map(r=>r[0].transcript).join(' ').toLowerCase();
+    if(/\b(hey|hi|okay|ok) (buddy|body|bodie|birdie)\b/.test(t)){
+      const rest=t.split(/(?:buddy|body|bodie|birdie)/).pop().trim();
+      wakeRec.onend=null;try{wakeRec.abort()}catch(_){}
+      wake();
+      if(rest.split(' ').length>2)handle(rest);else listen();
+    }
+  };
+  wakeRec.onend=()=>setTimeout(startWake,400);
+  try{wakeRec.start()}catch(e){}
+}
+
+/* ---------- brain ---------- */
+const JOKES=["Why did the robot go on holiday? It needed to recharge.","I would tell you a UDP joke, but you might not get it.","My favourite music? Heavy metal. I'm made of it."];
+const NUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,fifteen:15,twenty:20,thirty:30,a:1,an:1};
+let timerEnd=0,timerI;
+function setTimer(sec){
+  timerEnd=Date.now()+sec*1000;clearInterval(timerI);
+  timerI=setInterval(()=>{
+    const left=Math.round((timerEnd-Date.now())/1000);
+    if(left<=0){clearInterval(timerI);$('#timer').textContent='';wake();setMood('wow',4000);beep(SND.alarm);setTimeout(()=>beep(SND.alarm),900);speak("Time's up!");return}
+    $('#timer').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+  },500);
+}
+function local(t){
+  const s=t.toLowerCase();
+  const d=new Date();
+  if(/what('s| is)? (the )?time|what time/.test(s))return['happy',`It's ${d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}.`];
+  if(/what('s| is)? (the |today'?s )?date|what day/.test(s))return['happy',`Today is ${d.toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})}.`];
+  let m=s.match(/(?:timer|remind me).*?(\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*(second|sec|minute|min|hour)/);
+  if(m){const n=+m[1]||NUM[m[1]]||1,u=m[2][0]==='s'?1:m[2][0]==='m'?60:3600;setTimer(n*u);return['happy',`Okay, timer set for ${n} ${m[2].replace(/^sec$/,'second').replace(/^min$/,'minute')}${n>1?'s':''}.`]}
+  if(/(cancel|stop) (the )?timer/.test(s)){clearInterval(timerI);$('#timer').textContent='';return['happy','Timer cancelled.']}
+  if(/go to sleep|good ?night/.test(s)){setTimeout(()=>{asleep=true;B.classList.add('asleep');beep(SND.sleep)},2200);return['sleepy','Goodnight!']}
+  for(const c of [['blue',0],['green',1],['yellow',2],['pink',3],['orange',4],['white',5]])
+    if(new RegExp(`(turn|go|change|eyes).*${c[0]}`).test(s)){S.eye=COLS[c[1]];save();apply();return['happy',`Ooh, ${c[0]}!`]}
+  if(!S.key){
+    if(/joke/.test(s))return['happy',JOKES[Math.floor(Math.random()*JOKES.length)]];
+    if(/how are you/.test(s))return['happy',"I'm great! Ready to help."];
+    if(/(your name|who are you)/.test(s))return['happy',"I'm your desk buddy!"];
+    if(/(love you|good (boy|girl|bot))/.test(s))return['love','Aww, thank you!'];
+    return['thinking',"I don't have my brain yet. Add an API key in settings and I can answer anything."];
+  }
+  return null;
+}
+async function ask(text){
+  const d=new Date();
+  const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so reply in one to three short spoken sentences: no lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful.
+Start every reply with exactly one mood tag in square brackets, chosen from: [happy] [sad] [angry] [wow] [sleepy] [love] [thinking]. If the user asks for a timer or reminder, add a tag like [timer:300] with the seconds right after the mood tag.
+It is ${d.toLocaleString()} for the user.`;
+  hist.push({role:'user',content:text});
+  let r,out;
+  if(S.prov==='gemini'){
+    r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',{
+      method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},
+      body:JSON.stringify({systemInstruction:{parts:[{text:system}]},
+        contents:hist.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),
+        generationConfig:{maxOutputTokens:400}})});
+    if(!r.ok)throw{status:r.status};
+    const j=await r.json();
+    out=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join(' ');
+  }else{
+    r=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+      method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.key},
+      body:JSON.stringify({model:'llama-3.3-70b-versatile',max_tokens:300,
+        messages:[{role:'system',content:system},...hist]})});
+    if(!r.ok)throw{status:r.status};
+    const j=await r.json();
+    out=j.choices?.[0]?.message?.content||'';
+  }
+  out=out.trim();
+  hist.push({role:'assistant',content:out||'[happy] Okay!'});saveHist();
+  let m='happy';
+  out=out.replace(/\[(\w+)\]/,(_,x)=>{if(MOODS.includes(x))m=x;return''});
+  out=out.replace(/\[timer:(\d+)\]/,(_,x)=>{setTimer(+x);return''}).replace(/[*#_`]/g,'').trim();
+  return[m,out||'Okay!'];
+}
+async function handle(text){
+  busy=true;wake();caption('"'+text+'"');
+  let res=local(text);
+  if(!res){
+    setMood('thinking');look(5,-4);
+    try{res=await ask(text)}
+    catch(e){
+      console.error(e);
+      const st=e&&e.status;
+      if(hist.length&&hist[hist.length-1].role==='user')hist.pop();
+      res=['sad',st===401||st===403||st===400?'My API key looks wrong. Check it in settings.':st===429?"I'm talking too much. Give me a minute.":!navigator.onLine?"I'm offline right now.":'Something went wrong with my brain. Try again.'];
+    }
+    look(0,0);
+  }
+  setMood(res[0]);
+  await speak(res[1]);
+  setMood('');busy=false;last=Date.now();startWake();
+}
+
+/* ---------- touch: tap = talk, double tap = tickle, drag = look, hold = settings ---------- */
+const face=$('#face');
+face.addEventListener('pointerdown',e=>{
+  down={x:e.clientX,y:e.clientY};dragging=false;
+  holdT=setTimeout(()=>{down=null;$('#set').classList.add('open')},700);
+});
+face.addEventListener('pointermove',e=>{
+  if(!down)return;
+  if(Math.abs(e.clientX-down.x)+Math.abs(e.clientY-down.y)>12){dragging=true;clearTimeout(holdT)}
+  if(dragging){wake();look(((e.clientX/innerWidth)-.5)*18,((e.clientY/innerHeight)-.5)*14)}
+});
+face.addEventListener('pointerup',()=>{
+  clearTimeout(holdT);
+  if(!down)return;
+  const wasDrag=dragging;down=null;dragging=false;
+  if(wasDrag){setTimeout(()=>look(0,0),600);return}
+  if(wake())return;
+  const now=Date.now();
+  if(now-lastTap<320){clearTimeout(tapT);lastTap=0;setMood('happy',1500);beep(SND.happy);return}
+  lastTap=now;
+  tapT=setTimeout(()=>{if(listening){try{rec.stop()}catch(e){}}else if(busy){synth&&synth.cancel()}else listen()},330);
+});
+face.addEventListener('contextmenu',e=>e.preventDefault());
+
+/* ---------- settings ---------- */
+$('#cols').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.eye=c;save();apply()}});
+$('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
+$('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
+$('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else try{wakeRec.onend=null;wakeRec.abort()}catch(e){}};
+$('#bFull').onclick=goFull;
+$('#voice').onchange=e=>{S.voice=e.target.value;save()};
+$('#test').onclick=()=>speak('Hi! I am your desk buddy.');
+$('#key').onchange=e=>{S.key=e.target.value.trim();save()};
+$('#prov').onchange=e=>{S.prov=e.target.value;save()};
+$('#name').onchange=e=>{S.name=e.target.value.trim();save()};
+$('#forget').onclick=()=>{hist=[];saveHist();caption('Chat forgotten.',1500)};
+$('#moods').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){$('#set').classList.remove('open');wake();setMood(m,2500);beep(SND[m]||SND.happy)}});
+$('#close').onclick=()=>{$('#set').classList.remove('open');startWake()};
+
+function goFull(){
+  const el=document.documentElement;
+  try{const p=(el.requestFullscreen||el.webkitRequestFullscreen)?.call(el);p&&p.catch&&p.catch(()=>{})}catch(e){}
+}
+let lock;
+async function keepAwake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){keepAwake();startWake()}});
+
+$('#gate').addEventListener('click',()=>{
+  try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
+  goFull();keepAwake();
+  $('#gate').remove();last=Date.now();setMood('happy',1400);beep(SND.wake);
+  startWake();
+});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+apply();
+}
+</script>
+</body>
+</html>
