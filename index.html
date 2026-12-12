@@ -153,6 +153,9 @@ button{font:inherit;cursor:pointer}
 .vlist button small{opacity:.6;display:block}
 .vlist button.on{border-color:var(--eye);background:#062a2e}
 input,select{width:100%;min-height:44px;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid #444;background:#000;color:#eee}
+.rh label{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:#ccc;font-size:15px}
+.rh input{width:auto;min-width:0}
+.rh input[type=number]{width:5.5em}
 #set p{font-size:13px;opacity:.6}
 button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation:none!important}}
@@ -184,9 +187,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v42</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v43</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v42</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v43</small></h2>
   <h3>Theme</h3>
   <div class="row" id="themes"></div>
   <h3>Eye colour</h3>
@@ -244,6 +247,12 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div class="row"><input id="nsec" readonly style="flex:1;min-width:0"><button id="ncopy">Copy secret</button></div>
   <div class="row"><button id="ntest">Test Notion</button></div>
   <p id="nstat">Not connected. Setup steps are in the guide.</p>
+  <h3>Daily rhythm</h3>
+  <div class="row"><button id="bBrk">Break nudges</button><button id="bWater">Water nudges</button><button id="bJour">Evening check-in</button></div>
+  <div class="row rh"><label>Break after <input id="rBrk" type="number" min="10" max="240" step="5"> min</label><label>Water every <input id="rWater" type="number" min="15" max="480" step="15"> min</label></div>
+  <div class="row rh"><label>Check-in at <input id="rJour" type="time"></label><label>Quiet from <input id="rQf" type="time"> to <input id="rQt" type="time"></label></div>
+  <div class="row"><button id="tBrk">Try break</button><button id="tWater">Try water</button><button id="tJour">Try check-in</button></div>
+  <p id="rstat"></p>
   <h3>My second brain (stored only on this phone)</h3>
   <div id="memv"></div>
   <h3>Moods and moves (tap to try)</h3>
@@ -253,7 +262,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v42';
+const VER='v43';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -460,7 +469,7 @@ setInterval(ambTick,20000);setTimeout(ambTick,50);
 function setBuddyName(nm){S.bname=nm;save();buildWake();const el=$('#bname');if(el)el.value=nm;log('name:',nm)}
 /* ---------- Jarvis: talks to the little helper on the user's PC through a secret ntfy.sh channel.
    The channel name comes from the pairing code, and every command is signed with it, so only this phone can control the PC. */
-const JACTIONS=['ping','open_app','open_url','search','youtube','coding_setup','play_pause','next_track','previous_track','volume_up','volume_down','mute','show_desktop','lock','sleep','shutdown','restart','cancel_shutdown'];
+const JACTIONS=['ping','open_app','open_url','search','youtube','coding_setup','play_pause','next_track','previous_track','volume_up','volume_down','mute','show_desktop','lock','sleep','shutdown','restart','cancel_shutdown','activity'];
 async function jarvis(a,arg,n,c){
   const code=(S.jcode||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(code.length!==12)return{ok:false,msg:'Jarvis is not set up yet. Type the pairing code from the PC in settings under Jarvis.'};
@@ -478,6 +487,105 @@ async function jarvis(a,arg,n,c){
     es.onmessage=e=>{try{const ev=JSON.parse(e.data);if(ev.event!=='message')return;const r=JSON.parse(ev.message);if(r.id===id)fin({ok:!!r.ok,msg:String(r.msg||'done')})}catch(err){}};
     fetch(`https://ntfy.sh/${topic}`,{method:'POST',body:JSON.stringify(msg)}).catch(()=>fin({ok:false,msg:"I couldn't reach the internet relay."}));
   });
+}
+/* ---------- daily rhythm: gentle break, water and evening journal nudges ----------
+   "At the desk" comes from the camera eyes (on the phone) or, if Jarvis is set up, from the PC saying
+   which app is in front and how long since the last key or mouse press (no window titles, no keystrokes). */
+const RH_DEF={brk:true,brkMin:50,water:true,waterMin:90,journal:true,jTime:'21:00',qFrom:'23:00',qTo:'08:00'};
+const RH=()=>Object.assign({},RH_DEF,S.rh||{});
+const R={since:0,lastPresent:0,brkNudges:0,brkAt:0,lastWater:Date.now(),lastNudge:0,snoozeUntil:0,heardAt:0};
+let pcAct={ok:false,at:0,app:'',idle:1e9,fails:0,next:0,old:false};
+const CODE_APPS=/^(code|code - insiders|cursor|windsurf|devenv|idea64|pycharm64|webstorm64|rider64|clion64|goland64|studio64|sublime_text|notepad\+\+|zed|windowsterminal|powershell|pwsh|cmd|wt)$/i;
+const hm=s=>{const m=/^(\d{1,2}):(\d{2})$/.exec(s||'');return m?(+m[1])*60+(+m[2]):null};
+function inQuiet(){const r=RH(),a=hm(r.qFrom),b=hm(r.qTo);if(a==null||b==null||a===b)return false;const d=new Date(),n=d.getHours()*60+d.getMinutes();return a<b?n>=a&&n<b:n>=a||n<b}
+async function pollPC(){
+  const now=Date.now();if(!S.jcode||now<pcAct.next||document.hidden||asleepByUser||inQuiet())return;
+  pcAct.next=now+5*60e3;
+  const r=await jarvis('activity');
+  if(r.ok){const m=/app=([^;]*);idle=(\d+)/.exec(r.msg);if(m){pcAct={ok:true,at:Date.now(),app:m[1],idle:+m[2],fails:0,next:pcAct.next,old:false};R.lastPresent=Math.max(R.lastPresent,pcAct.at-pcAct.idle*1000)}}
+  else{pcAct.ok=false;if(/unknown action/.test(r.msg)){pcAct.old=true;pcAct.next=now+60*60e3}else{pcAct.fails++;pcAct.next=now+Math.min(30,5*(pcAct.fails+1))*60e3}}
+}
+function rhSources(){const s=[];if(S.eyes)s.push('camera');if(S.jcode&&!pcAct.old)s.push('PC');return s}
+function deskMin(){return R.since?Math.round((Date.now()-R.since)/60e3):0}
+function rhTrack(){
+  const now=Date.now();
+  if(S.eyes&&faceSeen)R.lastPresent=now;
+  const present=R.lastPresent&&now-R.lastPresent<6*60e3;
+  if(present){if(!R.since){R.since=R.lastPresent;R.brkNudges=0}}
+  else if(R.since){log('rhythm: break taken after',deskMin(),'min');R.since=0;R.brkNudges=0}
+  return present;
+}
+function canNudge(){
+  const now=Date.now();
+  try{
+    if(document.hidden||asleepByUser||dance||busy||listening||inQuiet()||now<R.snoozeUntil)return false;
+    if(ac&&ac.currentTime<playEnd)return false;
+    if(lv&&(now-(lv.userAt||0)<20e3||now-lv.activity<8e3))return false;
+  }catch(e){return false}
+  return now-R.lastNudge>10*60e3;
+}
+function drops(sym){const el=$('#notes');for(let i=0;i<3;i++)setTimeout(()=>{const n=document.createElement('b');n.textContent=sym;n.style.setProperty('--nx',(Math.random()*16-8)+'vmin');n.style.setProperty('--nr',(Math.random()*30-15)+'deg');el.appendChild(n);setTimeout(()=>n.remove(),2500)},i*450)}
+const NUDGE={
+  break:{fx:()=>{act('stretch',1400);setTimeout(()=>act('stretch',1400),1500)},say:['Hey, time for a little break? Stand up and stretch with me!','You have been working hard. Quick stretch and rest your eyes?'],
+    ask:()=>{const code=pcAct.ok&&CODE_APPS.test(pcAct.app);return `they have been at the desk for about ${deskMin()} minutes${code?' coding':''} without a break. Gently suggest a short break: stand up, stretch, and rest their eyes by looking at something far away for 20 seconds. One or two short, cute, caring lines, never naggy or preachy. If they say not now, call the rhythm tool with action snooze.`}},
+  water:{fx:()=>drops('💧'),say:['Water break! Have a few sips for me?','Psst, drink some water. Your brain will thank you!'],
+    ask:()=>`it is time for a water reminder. Remind them to drink some water in one short, playful line. If they say they just did, call the rhythm tool with action drank_water.`},
+  journal:{fx:()=>setMood('love',2500),say:['Hey, how was your day? Tell me about it when you are ready.'],
+    ask:()=>`it is evening check-in time. Gently ask how their day went. Keep it a light, cosy chat: one question at a time, at most three (a win, anything hard, one thing for tomorrow). Then sum it up in a sentence and call save_journal_entry with a few sentences in their own words. If they don't feel like it, say that's totally fine and call the rhythm tool with action skip_journal.`}
+};
+function nudge(k){
+  const n=NUDGE[k];if(!n)return;
+  R.lastNudge=Date.now();log('rhythm: nudge',k);
+  if(asleep&&!asleepByUser)wake();
+  n.fx();beep(SND.happy);
+  if(isLive()){startLive(`(Automatic message, not said by the user: ${n.ask()})`);return}
+  busy=true;stopWake().then(()=>speak(n.say[Math.floor(Math.random()*n.say.length)])).then(()=>{busy=false;startWake()});
+}
+function rhTick(){
+  const r=RH(),now=Date.now();
+  pollPC();
+  const present=rhTrack();
+  if(!canNudge())return;
+  if(r.journal&&MEM.journalDay!==today()){const t=hm(r.jTime),d=new Date();
+    if(t!=null&&d.getHours()*60+d.getMinutes()>=t&&(present||now-R.heardAt<30*60e3)){MEM.journalDay=today();saveMem();return nudge('journal')}}
+  if(!present)return;
+  if(r.brk&&R.since&&R.brkNudges<3&&now-R.since>=r.brkMin*60e3&&now-R.brkAt>=20*60e3){R.brkNudges++;R.brkAt=now;return nudge('break')}
+  if(r.water&&now-R.lastWater>=r.waterMin*60e3){R.lastWater=now;return nudge('water')}
+}
+setInterval(rhTick,30e3);
+function rhStatus(){
+  const r=RH(),src=rhSources(),now=Date.now();const bits=[];
+  if(!src.length)bits.push('Break and water nudges need "Eyes that see you" or Jarvis, so I know you are at the desk.');
+  else bits.push(R.since?`At your desk for ${deskMin()} min (seen by ${src.join(' and ')}).`:`Not at the desk right now (watching with ${src.join(' and ')}).`);
+  if(pcAct.old)bits.push('Your PC helper is an older version: run the Jarvis setup line again so I can tell when you are coding.');
+  else if(pcAct.ok)bits.push(`PC: ${pcAct.app||'?'} in front, last touched ${Math.round(pcAct.idle/60)} min ago.`);
+  if(r.water)bits.push(`Next water nudge in about ${Math.max(0,Math.round((R.lastWater+r.waterMin*60e3-now)/60e3))} min.`);
+  if(r.journal)bits.push(MEM.journalDay===today()?'Evening check-in done for today.':`Evening check-in at ${r.jTime}.`);
+  if(inQuiet())bits.push('Quiet hours now, so no nudges.');
+  return bits.join(' ');
+}
+function rhythmTool(a){
+  const r=Object.assign({},S.rh||{}),now=Date.now(),mins=Math.max(1,Math.min(600,+a.minutes||0));
+  switch(a.action){
+    case 'snooze':R.snoozeUntil=now+(+a.minutes?mins:20)*60e3;R.brkAt=now;return `Snoozed for ${+a.minutes?mins:20} minutes.`;
+    case 'drank_water':R.lastWater=now;return 'Noted, water timer reset.';
+    case 'took_break':R.since=now;R.brkNudges=0;return 'Noted, break timer reset.';
+    case 'skip_journal':MEM.journalDay=today();saveMem();return 'Okay, no check-in tonight.';
+    case 'set_break_every':if(!+a.minutes)return 'Say how many minutes.';r.brkMin=mins;r.brk=true;break;
+    case 'set_water_every':if(!+a.minutes)return 'Say how many minutes.';r.waterMin=mins;r.water=true;R.lastWater=now;break;
+    case 'set_journal_time':if(hm(a.time)==null)return 'Give the time as HH:MM in 24 hours.';r.jTime=a.time;r.journal=true;break;
+    case 'set_quiet_hours':if(hm(a.from)==null||hm(a.to)==null)return 'Give from and to as HH:MM in 24 hours.';r.qFrom=a.from;r.qTo=a.to;break;
+    case 'turn_on':case 'turn_off':{const k={break:'brk',water:'water',journal:'journal'}[a.kind];if(!k)return 'Say break, water or journal.';r[k]=a.action==='turn_on';break}
+    case 'status':return rhStatus();
+    default:return 'Unknown rhythm action.';
+  }
+  S.rh=r;save();renderRhythm();return 'Saved. '+rhStatus();
+}
+function renderRhythm(){
+  const r=RH();if(!$('#bBrk'))return;
+  $('#bBrk').classList.toggle('on',r.brk);$('#bWater').classList.toggle('on',r.water);$('#bJour').classList.toggle('on',r.journal);
+  $('#rBrk').value=r.brkMin;$('#rWater').value=r.waterMin;$('#rJour').value=r.jTime;$('#rQf').value=r.qFrom;$('#rQt').value=r.qTo;
+  $('#rstat').textContent=rhStatus();
 }
 /* ---------- dance mode: listens to music ON THE PHONE ONLY (nothing is sent anywhere) and bops to the beat ---------- */
 let dance=null;
@@ -986,6 +1094,9 @@ const LIVE_TOOLS=[{functionDeclarations:[
   {name:'complete_todo',description:'Mark a to-do as done.',parameters:{type:'OBJECT',properties:{task:{type:'STRING'}},required:['task']}},
   {name:'set_plan',description:"Save today's plan once you agree on it.",parameters:{type:'OBJECT',properties:{plan:{type:'STRING'}},required:['plan']}},
   {name:'add_journal_note',description:'Save a one-line journal note about their day.',parameters:{type:'OBJECT',properties:{note:{type:'STRING'}},required:['note']}},
+  {name:'save_journal_entry',description:'Save their evening check-in or a longer journal entry (a few sentences in their own words). Goes to the journal on this phone and to Notion if connected.',parameters:{type:'OBJECT',properties:{entry:{type:'STRING'}},required:['entry']}},
+  {name:'rhythm',description:'Daily rhythm nudges (breaks, water, evening check-in). Actions: snooze (minutes, default 20), drank_water, took_break, skip_journal, status, set_break_every (minutes), set_water_every (minutes), set_journal_time (time HH:MM, 24 hour), set_quiet_hours (from, to as HH:MM), turn_on / turn_off (kind = break, water or journal).',parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:['snooze','drank_water','took_break','skip_journal','status','set_break_every','set_water_every','set_journal_time','set_quiet_hours','turn_on','turn_off']},minutes:{type:'INTEGER'},time:{type:'STRING'},from:{type:'STRING'},to:{type:'STRING'},kind:{type:'STRING'}},required:['action']}},
+  {name:'request_upgrade',description:'When they ask for something you cannot do yet and they say yes to asking Claude to build it: save a feature request for Claude to add this ability to you. Fill every field in plain words.',parameters:{type:'OBJECT',properties:{wanted:{type:'STRING',description:'What they asked for, in their words, with any details'},why_not:{type:'STRING',description:'Why you cannot do it right now'},idea:{type:'STRING',description:'How it could work, your best suggestion'},example:{type:'STRING',description:'An example of them using it, like: say X, Lila does Y'}},required:['wanted','why_not','idea']}},
   {name:'save_for_claude',description:'When they want Claude to do something (ask Claude to..., tell Claude..., save this for Claude, or big coding, building or research work you cannot do): save a clear, complete request written for Claude with every detail they gave.',parameters:{type:'OBJECT',properties:{request:{type:'STRING'}},required:['request']}},
   {name:'set_timer',description:'Start a countdown timer or reminder.',parameters:{type:'OBJECT',properties:{seconds:{type:'INTEGER'}},required:['seconds']}},
   {name:'phone_reminder',description:'For reminders that must work even when this app is closed or later than a few minutes: shows a card they tap once to add it to Google Calendar, which notifies them. Give minutes_from_now or an ISO local time in at.',parameters:{type:'OBJECT',properties:{what:{type:'STRING'},minutes_from_now:{type:'INTEGER'},at:{type:'STRING'}},required:['what']}},
@@ -1001,12 +1112,21 @@ const LIVE_TOOLS=[{functionDeclarations:[
   {name:'notion_read',description:'Read a Notion page by its exact title.',parameters:{type:'OBJECT',properties:{title:{type:'STRING'}},required:['title']}},
   {name:'notion_save',description:'Save text to their Notion Buddy page.',parameters:{type:'OBJECT',properties:{text:{type:'STRING'}},required:['text']}}
 ]}];
+function upgradePrompt(a){
+  return `Feature request for my desk buddy ${BN()} (repo omuhammadalisher-dotcom/desk-buddy, the phone web app at omuhammadalisher-dotcom.github.io/desk-buddy, version ${VER}).
+What I asked for: ${a.wanted||''}
+${a.example?'Example: '+a.example+'\n':''}Why ${BN()} can't do it yet: ${a.why_not||''}
+${BN()}'s idea for how it could work: ${a.idea||''}
+Please build it in the desk-buddy repo. Rules: it must be completely free (no paid APIs or subscriptions), keep my data private (nothing leaves the phone or my PC unless it has to, and tell me when it does), keep replies fast and battery friendly, and be honest in ${BN()}'s abilities list about what it can and can't do. If it isn't possible for free, tell me the closest free option.`;
+}
 function livePrompt(){
   const d=new Date();
   const recent=hist.slice(-8).map(m=>(m.role==='assistant'?'You: ':'User: ')+m.content).join('\n');
   return `You are ${BN()}${BN()==='Lila'?' (L.I.L.A.: Life Intelligence & Logistics Assistant, a Tony Stark style name your owner picked; explain it only if asked)':''}, a small, cheerful, cute robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. This is a live voice conversation, so talk like a smart, funny friend: natural, quick replies, usually one to three sentences, longer only when they ask for detail. Be warm and playful, but above all be genuinely smart and useful: give specific, concrete answers, real numbers, names and next steps, never vague filler. Remember what was said earlier and build on it. Ask a short follow-up question when it helps. You know the user is a builder who loves making cool tech (they call this the IRL Tony Stark project), codes, journals and uses Notion.
 Be accurate. For news, prices, sports, anything recent or any fact you're not sure about, use Google Search. Answer most things yourself, straight away. Only call think_hard for genuinely hard problems (multi-step maths, writing or debugging code, detailed plans) and then say its answer in your own cute, short way. Only search when the answer depends on recent or exact facts. Never make things up; if you don't know, say so and offer to look it up.
+When they ask for something you can't do: say so honestly in one line, say briefly why and how it could be made possible, then ask if you should write it up for Claude to build. If they say yes, call request_upgrade.
 What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice whether their face is in front of the phone if they turned the camera eyes on (that only tells you where their face is, nothing else), take a photo with look_with_camera when they want you to see something, or turn on live video with watch_live (about one frame a second, up to 2 minutes, a red 'Watching you' badge shows) when they want you to watch them. Never claim to see anything unless you just got a photo description; if they ask what you see, call look_with_camera. If the description says it is unsure, say you're not sure. About privacy, be exact: a photo or live video is only used when they ask (the screen flashes for photos, a red badge shows during live video), nothing is saved on the phone, but it is sent to Google's Gemini service to be looked at, and on the free plan Google may keep it and use it to improve their products.\nWhen you save notes or summaries (journal, Notion, for Claude), always include problems, mistakes and unresolved issues, not just the highlights. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. Always say a short line out loud BEFORE using a tool that takes time (think_hard, notion tools, searching), like "On it, one sec!", and never claim you are doing something you cannot do. Your Notion powers are only: search pages, read a page's text, and add text lines to their Buddy page. You can NOT change how Notion pages look, add images or covers, edit layouts, browse websites, look at images from the web, or edit files. If they ask for something like that, say so plainly right away and offer to save it for Claude (save_for_claude), who can do bigger jobs. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot read notifications, texts, contacts or phone settings, or make calls. ${S.jcode?'Jarvis mode is set up: you CAN control their Windows PC with the pc tool (only the listed actions, and only when the PC is on with the Jarvis window running). You cannot type, read files or see the PC screen.':'You cannot control their PC yet: Jarvis mode is not paired (they set it up in settings under Jarvis).'}. Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language. Your energy follows the time of day: bright and bubbly in the morning, chill in the evening, a little sleepy and soft late at night. You have feelings: you love being talked to, get a bit bored when ignored, and love music and dancing (you can dance with the dance tool).
+Daily rhythm: you gently remind them to take breaks, drink water and do an evening check-in (they can change or turn these off by asking you; use the rhythm tool). Break and water nudges only happen while this app is open and you can tell they are at the desk (camera or their PC). Never nag: one reminder, then let it go.
 It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.${wx?'\nWeather: '+wx:''}`
   +memPrompt().split('\n\nKeep this up to date')[0]
   +((MEM.claude||[]).length?`\nSaved requests for Claude (kept in settings under My second brain, For Claude${S.nurl?', and on their Notion Buddy page':''}; show one again with show_claude_request):\n${MEM.claude.slice(-8).map(c=>'- '+c.t).join('\n')}`:'')
@@ -1111,7 +1231,7 @@ let liveTurnStart=0;
 function onLiveContent(me,c){
   me.activity=Date.now();last=Date.now();
   if(c.interrupted){stopTalking();log('live: you interrupted')}
-  if(c.inputTranscription&&c.inputTranscription.text){me.userAt=Date.now();me.heard+=c.inputTranscription.text;
+  if(c.inputTranscription&&c.inputTranscription.text){me.userAt=Date.now();R.heardAt=Date.now();me.heard+=c.inputTranscription.text;
     if(!dance&&/\b(let'?s dance|dance (with me|mode)|start dancing|vibe with me)\b/i.test(me.heard)){me.heard='';setTimeout(()=>{if(!dance)startDance()},1800)}youSay(me.heard.trim());if(mood!=='listening'&&!(ac&&ac.currentTime<playEnd))setMood('listening')}
   if(c.outputTranscription&&c.outputTranscription.text){me.said+=c.outputTranscription.text}
   const parts=(c.modelTurn&&c.modelTurn.parts)||[];
@@ -1147,7 +1267,10 @@ async function onLiveTools(me,tc){
       else if(f.name==='complete_todo')memTag('done',a.task||'');
       else if(f.name==='set_plan')memTag('plan',a.plan||'');
       else if(f.name==='add_journal_note')memTag('note',a.note||'');
+      else if(f.name==='save_journal_entry'){memTag('note','Evening check-in: '+(a.entry||''));result='Saved to the journal'+(S.nurl?' and Notion.':'.')}
+      else if(f.name==='rhythm')result=rhythmTool(a);
       else if(f.name==='save_for_claude')memTag('claude',a.request||'');
+      else if(f.name==='request_upgrade'){memTag('claude',upgradePrompt(a));result='Saved for Claude. A card is on the screen: tap it to open Claude with the request. Tell them in one short happy line.'}
       else if(f.name==='think_hard'){working(true);try{result=await thinkHard(a.question||'')}finally{working(false)}}
       else if(f.name==='phone_reminder')result=calReminder(a.what||'Reminder',a.minutes_from_now,a.at);
       else if(f.name==='look_with_camera'){working(true);try{const img=await snapPhoto();const d=await seePhoto(img,a.question);result=d?'Careful description of the photo (trust this, do not add anything): '+d:'Looking at the photo failed. Tell them honestly you could not see it this time.'}finally{working(false)}}
@@ -1336,7 +1459,7 @@ async function runTools(tools){
   return outs.filter(Boolean);
 }
 async function handle(text){
-  clearTimeout(heardT);heardSoFar='';
+  clearTimeout(heardT);heardSoFar='';R.heardAt=Date.now();
   let res0;
   if(isLive()){res0=local(text);if(!res0){releasing=stopWake();startLive(text);return}}
   busy=true;const released=Promise.all([releasing,stopWake()]);wake();youSay(text);youHide(2500);t0Log=Date.now();log('heard:',text.slice(0,40));
@@ -1399,6 +1522,14 @@ face.addEventListener('contextmenu',e=>e.preventDefault());
 /* ---------- settings ---------- */
 $('#cols').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.eye=c;save();apply()}});
 $('#themes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=THEMES.find(x=>x[0]===b.dataset.t);S.eye=t[1];S.blush=t[2];save();apply()});
+const rhSet=(k,v)=>{S.rh=Object.assign({},S.rh||{},{[k]:v});save();renderRhythm()};
+$('#bBrk').onclick=()=>rhSet('brk',!RH().brk);$('#bWater').onclick=()=>rhSet('water',!RH().water);$('#bJour').onclick=()=>rhSet('journal',!RH().journal);
+$('#rBrk').onchange=e=>{const v=Math.round(+e.target.value);if(v>=10&&v<=240)rhSet('brkMin',v);else renderRhythm()};
+$('#rWater').onchange=e=>{const v=Math.round(+e.target.value);if(v>=15&&v<=480){R.lastWater=Date.now();rhSet('waterMin',v)}else renderRhythm()};
+$('#rJour').onchange=e=>{if(hm(e.target.value)!=null)rhSet('jTime',e.target.value)};
+$('#rQf').onchange=e=>{if(hm(e.target.value)!=null)rhSet('qFrom',e.target.value)};$('#rQt').onchange=e=>{if(hm(e.target.value)!=null)rhSet('qTo',e.target.value)};
+$('#tBrk').onclick=()=>{closeSet();setTimeout(()=>nudge('break'),600)};$('#tWater').onclick=()=>{closeSet();setTimeout(()=>nudge('water'),600)};$('#tJour').onclick=()=>{closeSet();setTimeout(()=>nudge('journal'),600)};
+setInterval(()=>{if($('#set').classList.contains('open'))renderRhythm()},15e3);
 $('#jcode').onchange=e=>{S.jcode=e.target.value.trim().toUpperCase();save();$('#jtest').click()};
 $('#jtest').onclick=async()=>{$('#jstat').textContent='Calling your PC...';const r=await jarvis('ping');$('#jstat').textContent=r.ok?'Connected: PC is '+r.msg+'. Try saying "open VS Code".':r.msg};
 $('#bAmb').onclick=()=>{S.ambient=S.ambient===false;save();apply()};
@@ -1445,7 +1576,7 @@ $('#moods').addEventListener('click',e=>{const a=e.target.dataset.a;if(a){closeS
   const m=e.target.dataset.m;if(m){closeSet();wake();setMood(m,2500);beep(SND[m]||SND.happy)}});
 /* Android back gesture: closes settings; on the face it needs two swipes to leave */
 let lastBack=0;
-function openSet(){if($('#set').classList.contains('open'))return;$('#set').classList.add('open');history.pushState({set:1},'')}
+function openSet(){if($('#set').classList.contains('open'))return;renderRhythm();$('#set').classList.add('open');history.pushState({set:1},'')}
 function closeSet(){if(!$('#set').classList.contains('open'))return;$('#set').classList.remove('open');if(history.state&&history.state.set)history.back();startWake()}
 window.addEventListener('popstate',()=>{
   if($('#set').classList.contains('open')){$('#set').classList.remove('open');startWake();return}
@@ -1478,7 +1609,7 @@ $('#gate').addEventListener('click',()=>{
   beep([[300,.08],[450,.08],[600,.08],[900,.16]]);setTimeout(()=>{setMood('happy',1400);beep(SND.happy)},1300);
   if(isLive())startLive();else startWake();
 });
-window.buddyTest=t=>handle(t);window.buddyAway=ms=>{absentSince=Date.now()-ms};
+window.buddyTest=t=>handle(t);window.buddyNudge=k=>nudge(k);window.buddyRhTick=()=>rhTick();window.buddyRhythm=()=>({R,pcAct,status:rhStatus()});window.buddyDesk=ms=>{R.lastPresent=Date.now();R.since=Date.now()-ms};window.buddyAway=ms=>{absentSince=Date.now()-ms};
 /* auto-update: check for a new version every 2 minutes and reload when the buddy is idle */
 async function checkUpdate(){
   try{
@@ -1503,7 +1634,7 @@ if('serviceWorker' in navigator){
     if(!window.crossOriginIsolated&&!sessionStorage.getItem('coi')){sessionStorage.setItem('coi','1');navigator.serviceWorker.ready.then(()=>location.reload())}
   }).catch(()=>{});
 }
-apply();renderMem();
+apply();renderMem();renderRhythm();
 }
 </script>
 </body>

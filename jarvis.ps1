@@ -63,6 +63,20 @@ Write-Host ''
 
 # ---- actions (the only things the buddy can do) ----
 Add-Type -Namespace DB -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e);'
+Add-Type -Namespace DB -Name Act -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+[StructLayout(LayoutKind.Sequential)] public struct LII { public uint cbSize; public uint dwTime; }
+[DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LII p);
+public static uint IdleMs() { LII l = new LII(); l.cbSize = (uint)Marshal.SizeOf(l); if (!GetLastInputInfo(ref l)) return 0; return unchecked((uint)Environment.TickCount - l.dwTime); }
+'@
+# Only the name of the app in front (like "Code") and seconds since the last key or mouse press. No window titles, no keystrokes.
+function Activity {
+  $app = ''
+  try { $procId = [uint32]0; [void][DB.Act]::GetWindowThreadProcessId([DB.Act]::GetForegroundWindow(), [ref]$procId); if ($procId) { $app = (Get-Process -Id $procId -ErrorAction Stop).ProcessName } } catch { }
+  $idle = [math]::Floor([DB.Act]::IdleMs() / 1000)
+  return "app=$app;idle=$idle"
+}
 function Key([byte]$vk, [int]$n = 1) { for ($i = 0; $i -lt $n; $i++) { [DB.Keys]::keybd_event($vk, 0, 0, [UIntPtr]::Zero); [DB.Keys]::keybd_event($vk, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 } }
 function Open-First($list) {
   foreach ($p in $list) {
@@ -128,6 +142,7 @@ function Run($a, $arg, $n, $confirmed) {
     'sleep' { if (-not $confirmed) { return 'needs a yes first' }; Add-Type -AssemblyName System.Windows.Forms; Start-Job { Start-Sleep 3; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false) } | Out-Null; return 'going to sleep in 3 seconds' }
     'shutdown' { if (-not $confirmed) { return 'needs a yes first' }; shutdown.exe /s /t 60 /c "Desk Buddy: shutting down in 60 seconds"; return 'shutting down in 60 seconds (say cancel shutdown to stop it)' }
     'restart' { if (-not $confirmed) { return 'needs a yes first' }; shutdown.exe /r /t 60 /c "Desk Buddy: restarting in 60 seconds"; return 'restarting in 60 seconds (say cancel shutdown to stop it)' }
+    'activity' { return (Activity) }
     'cancel_shutdown' { shutdown.exe /a 2>$null; return 'cancelled' }
     default { return "unknown action $a" }
   }

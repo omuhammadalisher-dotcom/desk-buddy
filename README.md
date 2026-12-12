@@ -28,3 +28,6 @@ Notion doesn't allow web pages to call it directly, so the buddy talks to a tiny
 2. A window shows a 12-letter pairing code. Type it into the buddy: settings > Jarvis (PC control) > Test my PC.
 3. Say "open VS Code", "start my coding setup", "next song", "volume up", "lock my PC".
 Only a fixed list of actions can run, commands are signed with your code, and sleep/shutdown/restart need a yes first. It starts by itself with Windows. Commands travel through ntfy.sh on a secret channel made from your code.
+
+## Daily rhythm (v43)
+Lila gently reminds you to take a break (after 50 min at the desk), drink water (every 90 min) and does an evening check-in at 21:00 that is saved to your journal and Notion. Change the times, quiet hours or turn each one off in settings under Daily rhythm, or just ask Lila. Break and water nudges need "Eyes that see you" or Jarvis so Lila knows you're at the desk. To let Lila see when you're coding, run the Jarvis setup line on your PC again once (it only shares the name of the app in front and how long since you last typed or moved the mouse).
