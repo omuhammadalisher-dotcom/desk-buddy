@@ -120,9 +120,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v22</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v23</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v22</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v23</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -176,7 +176,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v22';
+const VER='v23';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
@@ -230,8 +230,18 @@ document.addEventListener('click',e=>{
 /* hand-off to Claude: saved here (and to Notion); one tap opens Claude with it ready to send */
 function openClaude(t){window.open('https://claude.ai/new?q='+encodeURIComponent(t),'_blank')}
 let claudeT;
-function showClaudeCard(t){
-  const c=$('#claudecard');c.dataset.t=t;c.querySelector('span').textContent=t;c.classList.add('on');
+function showClaudeCard(t){showCard('Saved for Claude ✨ tap to open',t,'https://claude.ai/new?q='+encodeURIComponent(t))}
+/* reminders that work even when the app is closed: one tap adds them to Google Calendar, which notifies you */
+function calReminder(what,minutes,at){
+  let start=at?new Date(at):new Date(Date.now()+(+minutes||60)*60e3);
+  if(isNaN(start))start=new Date(Date.now()+60*60e3);
+  const end=new Date(start.getTime()+15*60e3),f=d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+  const url=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(what)}&dates=${f(start)}/${f(end)}&details=${encodeURIComponent('Set by Desk Buddy')}`;
+  showCard('Tap to add to Google Calendar ⏰',`${what} · ${start.toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'})}`,url);
+  return `Showing a card. Once they tap it and save, Google Calendar will remind them at ${start.toLocaleString()} even if this app is closed.`;
+}
+function showCard(title,t,url){
+  const c=$('#claudecard');c.dataset.url=url;c.querySelector('b').textContent=title;c.querySelector('span').textContent=t;c.classList.add('on');
   clearTimeout(claudeT);claudeT=setTimeout(()=>c.classList.remove('on'),20000);
 }
 /* Notion, through the user's own Google Apps Script bridge (Notion blocks direct calls from web pages) */
@@ -661,6 +671,7 @@ const LIVE_TOOLS=[{functionDeclarations:[
   {name:'add_journal_note',description:'Save a one-line journal note about their day.',parameters:{type:'OBJECT',properties:{note:{type:'STRING'}},required:['note']}},
   {name:'save_for_claude',description:'When they want Claude to do something (ask Claude to..., tell Claude..., save this for Claude, or big coding, building or research work you cannot do): save a clear, complete request written for Claude with every detail they gave.',parameters:{type:'OBJECT',properties:{request:{type:'STRING'}},required:['request']}},
   {name:'set_timer',description:'Start a countdown timer or reminder.',parameters:{type:'OBJECT',properties:{seconds:{type:'INTEGER'}},required:['seconds']}},
+  {name:'phone_reminder',description:'For reminders that must work even when this app is closed or later than a few minutes: shows a card they tap once to add it to Google Calendar, which notifies them. Give minutes_from_now or an ISO local time in at.',parameters:{type:'OBJECT',properties:{what:{type:'STRING'},minutes_from_now:{type:'INTEGER'},at:{type:'STRING'}},required:['what']}},
   {name:'go_to_sleep',description:'Go to sleep when they say good night, go to sleep or stop listening.',parameters:{type:'OBJECT',properties:{}}},
   {name:'think_hard',description:'Ask a smarter thinking model that can also search the web. Use it for anything that needs real reasoning, accuracy or detail: maths, coding, planning, advice, explanations, comparisons, facts you are not sure about. Say a quick "hmm, let me think" first, then pass the full question with any context. Speak its answer naturally and briefly.',parameters:{type:'OBJECT',properties:{question:{type:'STRING'}},required:['question']}},
   {name:'notion_search',description:"Search the user's Notion. Empty query lists every page.",parameters:{type:'OBJECT',properties:{query:{type:'STRING'}},required:['query']}},
@@ -671,7 +682,8 @@ function livePrompt(){
   const d=new Date();
   const recent=hist.slice(-8).map(m=>(m.role==='assistant'?'You: ':'User: ')+m.content).join('\n');
   return `You are Buddy, a small, cheerful, cute robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. This is a live voice conversation, so talk like a smart, funny friend: natural, quick replies, usually one to three sentences, longer only when they ask for detail. Be warm and playful, but above all be genuinely smart and useful: give specific, concrete answers, real numbers, names and next steps, never vague filler. Remember what was said earlier and build on it. Ask a short follow-up question when it helps. You know the user is a builder who loves making cool tech (they call this the IRL Tony Stark project), codes, journals and uses Notion.
-Be accurate. For news, prices, sports, anything recent or any fact you're not sure about, use Google Search. For anything that needs real reasoning (maths, code, plans, advice, explanations, comparisons), call think_hard and then say its answer in your own cute, short way. Never make things up; if you don't know, say so and offer to look it up. Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language.
+Be accurate. For news, prices, sports, anything recent or any fact you're not sure about, use Google Search. For anything that needs real reasoning (maths, code, plans, advice, explanations, comparisons), call think_hard and then say its answer in your own cute, short way. Never make things up; if you don't know, say so and offer to look it up.
+What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice their face with the camera if they turned that on. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. You cannot open other apps, read notifications, texts, contacts or settings, make calls, or control their PC yet (PC control is planned once they have home Wi-Fi). Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language.
 It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.${wx?'\nWeather: '+wx:''}`
   +memPrompt().split('\n\nKeep this up to date')[0]
   +`\n\nUse your tools quietly to keep their second brain up to date (facts, to-dos, plan, journal notes), to save requests for Claude, set timers and use Notion${S.nurl?` (pages: ${notionIndex&&notionIndex.length?notionIndex.join(' | '):'unknown, search first'})`:' (not connected)'}. Never read tool names out loud. Never invent facts about them.`
@@ -798,6 +810,7 @@ async function onLiveTools(me,tc){
       else if(f.name==='add_journal_note')memTag('note',a.note||'');
       else if(f.name==='save_for_claude')memTag('claude',a.request||'');
       else if(f.name==='think_hard'){setMood('thinking');look(4,-3);result=await thinkHard(a.question||'');setMood('');look(0,0)}
+      else if(f.name==='phone_reminder')result=calReminder(a.what||'Reminder',a.minutes_from_now,a.at);
       else if(f.name==='set_timer')setTimer(+a.seconds||60);
       else if(f.name==='go_to_sleep'){setTimeout(()=>{stopLive();asleepByUser=true;asleep=true;B.classList.add('asleep');beep(SND.sleep)},2500)}
       else if(/^notion_/.test(f.name)){
@@ -905,7 +918,7 @@ async function geminiStream(system){
 }
 async function ask(text,onStart,onSentence){
   const d=new Date();
-  const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so keep replies short: usually one to three short sentences, and make the first sentence very short. Give longer answers only when they ask for detail. No lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful. The user's words come from speech recognition, so guess sensibly if a word looks wrong. Reply in the language the user speaks.
+  const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so keep replies short: usually one to three short sentences, and make the first sentence very short. Give longer answers only when they ask for detail. No lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful. The user's words come from speech recognition, so guess sensibly if a word looks wrong. Reply in the language the user speaks. Be honest about your limits: you are a web app on their phone that only works while open; timers only ring while the app is open; you can't open other apps, read their texts or settings, or control their PC yet.
 Start every reply with exactly one mood tag in square brackets, chosen from: [happy] [sad] [angry] [wow] [sleepy] [love] [thinking]. If the user asks for a timer or reminder, add a tag like [timer:300] with the seconds right after the mood tag.
 It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.${wx?'\nWeather: '+wx:S.city?'':'\nWeather: unknown, the user has not set a city in settings yet.'}`+memPrompt();
   if(text!==null)hist.push({role:'user',content:text});
@@ -1027,7 +1040,7 @@ face.addEventListener('contextmenu',e=>e.preventDefault());
 $('#cols').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.eye=c;save();apply()}});
 $('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
 $('#claudecard').addEventListener('pointerdown',e=>e.stopPropagation());
-$('#claudecard').onclick=e=>{e.stopPropagation();const c=$('#claudecard');openClaude(c.dataset.t);c.classList.remove('on')};
+$('#claudecard').onclick=e=>{e.stopPropagation();const c=$('#claudecard');window.open(c.dataset.url,'_blank');c.classList.remove('on')};
 $('#bBarge').onclick=()=>{S.barge=!S.barge;save();apply()};
 $('#bWords').onclick=()=>{S.words=!S.words;save();apply()};
 $('#patience').onchange=e=>{S.patience=e.target.value;save()};
