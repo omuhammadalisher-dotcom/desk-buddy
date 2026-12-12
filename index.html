@@ -215,9 +215,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v55</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v56</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v55</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v56</small></h2>
   <h3>Lila's look</h3>
   <div class="row" id="look"></div>
   <div class="row"><button id="bLash">Lila eyes (little lashes)</button><button id="bChirp">Signature chirp</button></div>
@@ -268,6 +268,8 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <input id="city" autocomplete="off" placeholder="My city, for weather (e.g. Tokyo)">
   <div class="row"><button id="bEyes">Eyes that see you (camera)</button><button id="bGest">Hand gestures</button></div>
   <p id="gstat"></p>
+  <div class="row"><button id="bFaceRec">Know it's me (face)</button><button id="bEnroll">Remember my face</button><button id="bForgetFace">Forget my face</button></div>
+  <p id="fstat"></p>
   <p>Hand gestures (needs the camera eyes): wave to say hi or wake me from a nap, thumbs up or down for yes or no, hold your palm up to stop me talking, peace sign, and the I-love-you sign. They are worked out on this phone, nothing is sent anywhere.</p>
   <p>The camera only spots where your face is so I can look at you and say hi. Video never leaves the phone and nothing is saved.</p>
   <video id="cam" playsinline muted hidden></video>
@@ -297,7 +299,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v55';
+const VER='v56';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -431,7 +433,8 @@ async function startEyes(){
       faceDet=await FaceDetector.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',delegate:'CPU'},runningMode:'VIDEO',minDetectionConfidence:.6});
     }
     log('eyes on');if(S.gestures)loadGestures();
-    const loop=()=>{if(!eyesOn)return;eyesTick(v);gestMaybe(v);const gone=Date.now()-(lastFace||Date.now());eyesT=setTimeout(loop,saver()?(faceSeen?900:2000):faceSeen?220:gone>3e5?2000:650)};loop();
+    if(S.faceRec)loadFaceRec();
+    const loop=()=>{if(!eyesOn)return;eyesTick(v);gestMaybe(v);if(faceRecReady()&&faceSeen&&Date.now()-who.at>120e3)recognize(v);const gone=Date.now()-(lastFace||Date.now());eyesT=setTimeout(loop,saver()?(faceSeen?900:2000):faceSeen?220:gone>3e5?2000:650)};loop();
   }catch(e){log('camera failed:',e.message);eyesErr=e.name+': '+e.message;eyesOn=false;S.eyes=false;save();apply();caption("I couldn't open the camera.",2500)}
 }
 /* hand gestures: Google's MediaPipe gesture model runs ON THE PHONE (nothing is sent anywhere), only while your face is in view */
@@ -469,6 +472,49 @@ function gesture(k){
   else if(k==='hush'){stopTalking();if(lv)lv.hush=true;setMood('',0);log('gesture: shushed')}
   else if(k==='peace'){act('wink',450);drops('✌️');setMood('happy',1500);gSay(A+'they flashed you a peace sign. React in a few playful words.)')}
   else if(k==='love'){drops('💖');setMood('love',2500);gSay(A+'they showed you the I-love-you hand sign. React sweetly in a few words.)')}
+}
+/* "she knows it's you": face-api (free, open source) runs ON THE PHONE. Your face is kept only as a few lists of
+   128 numbers on this phone (no photos), and only checked when a face arrives and every couple of minutes. */
+const FA='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15';
+let faceapi=null,frLoading=false,frErr='',who={known:null,at:0,dist:0,busy:null};
+const FACE=()=>{try{return JSON.parse(localStorage.getItem('buddyFace')||'null')}catch(e){return null}};
+const faceRecReady=()=>!!(S.faceRec&&faceapi&&FACE());
+async function loadFaceRec(){
+  if(faceapi||frLoading)return;frLoading=true;frErr='';
+  try{const m=await import(FA+'/dist/face-api.esm.js');const f=m.default||m;
+    await f.nets.tinyFaceDetector.loadFromUri(FA+'/model');await f.nets.faceLandmark68TinyNet.loadFromUri(FA+'/model');await f.nets.faceRecognitionNet.loadFromUri(FA+'/model');
+    faceapi=f;log('face rec ready')}
+  catch(e){frErr=e.message;log('face rec failed:',e.message)}finally{frLoading=false}
+}
+async function faceVec(v){
+  const d=await faceapi.detectSingleFace(v,new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.5})).withFaceLandmarks(true).withFaceDescriptor();
+  return d?Array.from(d.descriptor):null;
+}
+function recognize(v,fresh){
+  if(who.busy&&!fresh)return who.busy;if(who.busy)return who.busy;
+  who.busy=(async()=>{try{
+    const vec=await faceVec(v);if(!vec)return who.known;
+    const F=FACE(),dist=Math.min(...F.samples.map(s=>Math.hypot(...s.map((x,i)=>x-vec[i]))));
+    const known=dist<.5,was=who.known;who={known,at:Date.now(),dist,busy:null};log('face:',known?'owner':'stranger',dist.toFixed(2));
+    setStranger(!known,was);return known;
+  }catch(e){log('face check failed',e.message);return who.known}finally{who.busy=null}})();
+  return who.busy;
+}
+let stranger=false;
+function setStranger(on,was){
+  if(on===stranger)return;stranger=on;
+  if(!lv||!lv.ready)return;
+  liveSend({clientContent:{turns:[{role:'user',parts:[{text:on?`(Automatic note, not said by the user: the person in front of you now does not look like ${S.name||'your owner'}. Until told otherwise, keep their private things private: don't read out or mention to-dos, plans, journal, remembered facts, Claude requests or Notion contents, and don't control the PC. Be friendly and polite. Face matching can be wrong, so if they say they are ${S.name||'your owner'}, believe them but stay careful.)`:`(Automatic note, not said by the user: ${S.name||'your owner'} is back in front of you (you recognise their face), so you can talk about their private things again.)`}]}],turnComplete:false}});
+}
+async function enrollFace(){
+  if(!S.eyes||!eyesOn)return 'Turn on the camera eyes first.';
+  if(!faceapi)await loadFaceRec();if(!faceapi)return 'The face model would not load: '+frErr;
+  const v=$('#cam'),samples=[];B.classList.add('watching');$('#watch').lastChild.textContent='Learning your face';
+  try{for(let i=0;i<14&&samples.length<6;i++){const vec=await faceVec(v);if(vec)samples.push(vec.map(x=>+x.toFixed(4)));await new Promise(r=>setTimeout(r,450))}}
+  finally{B.classList.remove('watching');$('#watch').lastChild.textContent='Watching you · tap to stop'}
+  if(samples.length<3)return "I couldn't see your face clearly enough. Look at the phone in good light and try again.";
+  localStorage.setItem('buddyFace',JSON.stringify({samples,at:Date.now()}));S.faceRec=true;save();apply();who={known:true,at:Date.now(),dist:0,busy:null};stranger=false;
+  return `Got it, I learned your face from ${samples.length} looks. I only keep numbers, no photos.`;
 }
 /* battery saver: on by choice, or by itself when the phone is under 20% and not charging */
 let batt=null;try{navigator.getBattery&&navigator.getBattery().then(b=>{batt=b})}catch(e){}
@@ -793,11 +839,14 @@ function eyesTick(v){
       log('eyes: I see you'+(away>6e4?` (away ${Math.round(away/6e4)} min)`:''));
       if(sleepyShown&&mood==='sleepy')setMood('');sleepyShown=false;
       if(asleep&&!asleepByUser){wake()}
-      if(away>3*60e3&&!busy&&!listening&&!asleepByUser&&!(ac&&ac.currentTime<playEnd)){
+      if(faceRecReady())recognize(v,true);
+      if(away>3*60e3&&!busy&&!listening&&!asleepByUser&&!(ac&&ac.currentTime<playEnd))(faceRecReady()?recognize(v,true):Promise.resolve(null)).then(k=>{
+        if(k===false){setMood('wow',1500);setTimeout(()=>look(-6,2),900);if(isLive())startLive(`(Automatic message, not said by the user: someone you don't recognise just sat in front of you (it is probably not ${S.name||'your owner'}, though face matching can be wrong). Say a polite, slightly shy hi in one short line and ask who they are. Don't mention cameras or faces.)`);return}
+        const nm=k===true&&S.name?S.name:'';
         if(MEM.greeted!==today()&&S.key){MEM.greeted=today();saveMem();briefing()}
-        else if(isLive())startLive(`(Automatic message, not said by the user: the camera sees they just came back to the desk after about ${Math.round(away/6e4)} minutes. Greet them warmly in one short, cute line. Don't mention the camera.)`);
-        else if(!lv){const hi=['Welcome back!','Hey, you are back!','Hi again!','There you are!'];busy=true;stopWake().then(()=>{setMood('happy');beep(SND.happy);return speak(hi[Math.floor(Math.random()*hi.length)])}).then(()=>{setMood('');busy=false;startWake()})}
-      }
+        else if(isLive())startLive(`(Automatic message, not said by the user: the camera sees they just came back to the desk after about ${Math.round(away/6e4)} minutes${nm?' and you recognise their face: it is '+nm:''}. Greet them warmly${nm?' by name':''} in one short, cute line. Don't mention the camera.)`);
+        else if(!lv){const hi=['Welcome back!','Hey, you are back!','Hi again!','There you are!'];busy=true;stopWake().then(()=>{setMood('happy');beep(SND.happy);return speak(hi[Math.floor(Math.random()*hi.length)].replace('!',nm?', '+nm+'!':'!'))}).then(()=>{setMood('');busy=false;startWake()})}
+      });
     }
     last=Date.now();
   }else if(faceSeen&&Date.now()-lastFace>4000){faceSeen=false;B.classList.remove('tracking');absentSince=lastFace;look(0,0);log('eyes: you left')}
@@ -845,7 +894,7 @@ function apply(){
   $('#bSound').classList.toggle('on',S.sound);
   $('#bWake').classList.toggle('on',S.wake);$('#bMode').classList.toggle('on',S.mode==='wake');
   $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
-  $('#jcode').value=S.jcode||'';$('#focusApps').value=S.focusApps||FOCUS_DEF;$('#key').value=S.key;$('#city').value=S.city;$('#bEyes').classList.toggle('on',S.eyes);$('#bGest').classList.toggle('on',!!S.gestures);$('#nurl').value=S.nurl;$('#nsec').value=S.nsec;$('#lang').value=S.lang;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;$('#bname').value=S.bname||'';
+  $('#jcode').value=S.jcode||'';$('#focusApps').value=S.focusApps||FOCUS_DEF;$('#key').value=S.key;$('#city').value=S.city;$('#bEyes').classList.toggle('on',S.eyes);$('#bGest').classList.toggle('on',!!S.gestures);$('#bFaceRec').classList.toggle('on',!!S.faceRec);$('#nurl').value=S.nurl;$('#nsec').value=S.nsec;$('#lang').value=S.lang;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;$('#bname').value=S.bname||'';
 }
 $('#moods').innerHTML=MOODS.map(m=>`<button data-m="${m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')+['Yawn','Hum','Wink','Stretch','Bounce','Dizzy','Dance'].map(a=>`<button data-a="${a.toLowerCase()}">${a}</button>`).join('');
 function setMood(m,ms){
@@ -1205,6 +1254,8 @@ const LIVE_TOOLS=[{functionDeclarations:[
   {name:'complete_todo',description:'Mark a to-do as done.',parameters:{type:'OBJECT',properties:{task:{type:'STRING'}},required:['task']}},
   {name:'set_plan',description:"Save today's plan once you agree on it.",parameters:{type:'OBJECT',properties:{plan:{type:'STRING'}},required:['plan']}},
   {name:'add_journal_note',description:'Save a one-line journal note about their day.',parameters:{type:'OBJECT',properties:{note:{type:'STRING'}},required:['note']}},
+  {name:'remember_my_face',description:'When they ask you to learn or remember their face. Takes about 5 seconds: ask them to look at the phone first, then call it. Only for the owner.',parameters:{type:'OBJECT',properties:{}}},
+  {name:'forget_my_face',description:'Delete the saved face, when they ask.',parameters:{type:'OBJECT',properties:{}}},
   {name:'get_time',description:'Get the exact current local date, day, time and time zone. Call it whenever time, day, date or part of day matters (greetings, plans, how long until something).',parameters:{type:'OBJECT',properties:{}}},
   {name:'claude_request_done',description:'Cross off one of their saved requests for Claude, when they say it was built, fixed or should be deleted.',parameters:{type:'OBJECT',properties:{words:{type:'STRING',description:'Words from the request'}},required:['words']}},
   {name:'save_journal_entry',description:'Save their evening check-in or a longer journal entry (a few sentences in their own words). Goes to the journal on this phone and to Notion if connected.',parameters:{type:'OBJECT',properties:{entry:{type:'STRING'}},required:['entry']}},
@@ -1240,7 +1291,7 @@ function livePrompt(){
   return `You are ${BN()}${BN()==='Lila'?' (L.I.L.A.: Life Intelligence & Logistics Assistant, a Tony Stark style name your owner picked; explain it only if asked)':''}, a small, cheerful, cute robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. This is a live voice conversation, so talk like a smart, funny friend: natural, quick replies, usually one to three sentences, longer only when they ask for detail. Be warm and playful, but above all be genuinely smart and useful: give specific, concrete answers, real numbers, names and next steps, never vague filler. Remember what was said earlier and build on it. Ask a short follow-up question when it helps. You know the user is a builder who loves making cool tech (they call this the IRL Tony Stark project), codes, journals and uses Notion.
 Be accurate. For news, prices, sports, anything recent or any fact you're not sure about, use Google Search. Answer most things yourself, straight away. Only call think_hard for genuinely hard problems (multi-step maths, writing or debugging code, detailed plans) and then say its answer in your own cute, short way. Only search when the answer depends on recent or exact facts. Never make things up; if you don't know, say so and offer to look it up.
 When they ask for something you can't do: say so honestly in one line, say briefly why and how it could be made possible, then ask if you should write it up for Claude to build. If they say yes, call request_upgrade.
-What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice whether their face is in front of the phone if they turned the camera eyes on (that only tells you where their face is, nothing else), take a photo with look_with_camera when they want you to see something, or turn on live video with watch_live (about one frame a second, up to 2 minutes, a red 'Watching you' badge shows) when they want you to watch them. ${S.gestures&&S.eyes?'You can notice a few hand gestures on the phone (wave, thumbs up/down, palm up to stop you talking, peace sign, I-love-you sign); you only know about a gesture when you get an automatic message saying so. If you did not just get one, you did NOT see a gesture: never pretend you saw one, say you did not catch it. You cannot see anything else about their hands. ':''}Never claim to see anything unless you just got a photo description; if they ask what you see, call look_with_camera. If the description says it is unsure, say you're not sure. About privacy, be exact: a photo or live video is only used when they ask (the screen flashes for photos, a red badge shows during live video), nothing is saved on the phone, but it is sent to Google's Gemini service to be looked at, and on the free plan Google may keep it and use it to improve their products.\nWhen you save notes or summaries (journal, Notion, for Claude), always include problems, mistakes and unresolved issues, not just the highlights. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. Always say a short line out loud BEFORE using a tool that takes time (think_hard, notion tools, searching), like "On it, one sec!", and never claim you are doing something you cannot do. Your Notion powers are only: search pages, read a page's text, and add text lines to their Buddy page. You can NOT change how Notion pages look, add images or covers, edit layouts, browse websites, look at images from the web, or edit files. If they ask for something like that, say so plainly right away and offer to save it for Claude (save_for_claude), who can do bigger jobs. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot read notifications, texts, contacts or phone settings, or make calls. ${S.jcode?`Jarvis mode is set up: you CAN control their Windows PC with the pc tool (only the listed actions, and only when the PC is on with the Jarvis window running). You cannot type or read files. You can NOT see the PC screen (if they ask, say so and suggest they show it to the phone camera with look_with_camera). You can open their recent VS Code folders (pc recent_projects, then open_project) and run focus mode (focus_mode: closes distraction apps from their list, plays lo-fi, sets a timer). You can see the titles of what's playing or paused on the PC and play or pause a specific one (media_list, media_play, media_pause; if it's not open yet, use youtube_play), play the top YouTube video for a search (youtube_play), and control browser tabs (close the current tab, new, next, previous, reopen the last closed one), but you cannot click things inside web pages, read what a tab shows, close a tab by its name, pick the 2nd or 3rd YouTube result or block websites.`:'You cannot control their PC yet: Jarvis mode is not paired (they set it up in settings under Jarvis).'}. Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language. Your energy follows the time of day: bright and bubbly in the morning, chill in the evening, a little sleepy and soft late at night. You have feelings: you love being talked to, get a bit bored when ignored, and love music and dancing (you can dance with the dance tool).
+What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice whether their face is in front of the phone if they turned the camera eyes on (that only tells you where their face is, nothing else), take a photo with look_with_camera when they want you to see something, or turn on live video with watch_live (about one frame a second, up to 2 minutes, a red 'Watching you' badge shows) when they want you to watch them. ${S.faceRec&&FACE()?'You can recognise your owner by face with the camera eyes (on the phone, roughly right but not perfect, and a photo could fool it); you get automatic notes when someone else or the owner is in front of you. ':''}${S.gestures&&S.eyes?'You can notice a few hand gestures on the phone (wave, thumbs up/down, palm up to stop you talking, peace sign, I-love-you sign); you only know about a gesture when you get an automatic message saying so. If you did not just get one, you did NOT see a gesture: never pretend you saw one, say you did not catch it. You cannot see anything else about their hands. ':''}Never claim to see anything unless you just got a photo description; if they ask what you see, call look_with_camera. If the description says it is unsure, say you're not sure. About privacy, be exact: a photo or live video is only used when they ask (the screen flashes for photos, a red badge shows during live video), nothing is saved on the phone, but it is sent to Google's Gemini service to be looked at, and on the free plan Google may keep it and use it to improve their products.\nWhen you save notes or summaries (journal, Notion, for Claude), always include problems, mistakes and unresolved issues, not just the highlights. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. Always say a short line out loud BEFORE using a tool that takes time (think_hard, notion tools, searching), like "On it, one sec!", and never claim you are doing something you cannot do. Your Notion powers are only: search pages, read a page's text, and add text lines to their Buddy page. You can NOT change how Notion pages look, add images or covers, edit layouts, browse websites, look at images from the web, or edit files. If they ask for something like that, say so plainly right away and offer to save it for Claude (save_for_claude), who can do bigger jobs. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot read notifications, texts, contacts or phone settings, or make calls. ${S.jcode?`Jarvis mode is set up: you CAN control their Windows PC with the pc tool (only the listed actions, and only when the PC is on with the Jarvis window running). You cannot type or read files. You can NOT see the PC screen (if they ask, say so and suggest they show it to the phone camera with look_with_camera). You can open their recent VS Code folders (pc recent_projects, then open_project) and run focus mode (focus_mode: closes distraction apps from their list, plays lo-fi, sets a timer). You can see the titles of what's playing or paused on the PC and play or pause a specific one (media_list, media_play, media_pause; if it's not open yet, use youtube_play), play the top YouTube video for a search (youtube_play), and control browser tabs (close the current tab, new, next, previous, reopen the last closed one), but you cannot click things inside web pages, read what a tab shows, close a tab by its name, pick the 2nd or 3rd YouTube result or block websites.`:'You cannot control their PC yet: Jarvis mode is not paired (they set it up in settings under Jarvis).'}. Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language. Your energy follows the time of day: bright and bubbly in the morning, chill in the evening, a little sleepy and soft late at night. You have feelings: you love being talked to, get a bit bored when ignored, and love music and dancing (you can dance with the dance tool).
 Daily rhythm: you gently remind them to take breaks, drink water and do an evening check-in (they can change or turn these off by asking you; use the rhythm tool). Break and water nudges only happen while this app is open and the camera eyes can see they are at the desk. Never nag: one reminder, then let it go.
 ${nw?nw+' Mention this once, briefly and excitedly, early on (like "New skill: I can now ...").\n':''}${nowText()} This conversation can last hours, so this time gets old: whenever the time, day or part of day matters, call get_time first.${wx?'\nWeather: '+wx:''}`
   +memPrompt().split('\n\nKeep this up to date')[0]
@@ -1378,6 +1429,8 @@ async function onLiveTools(me,tc){
   for(const f of tc.functionCalls||[]){
     const a=f.args||{};let result='done';
     try{
+      if(stranger&&/^(notion_read|notion_search|notion_save|show_claude_request|pc|focus_mode|add_journal_note|save_journal_entry)$/.test(f.name)){result="Privacy: you don't recognise the person in front of you, so you didn't do this. Say so kindly; if they are the owner, the face check will catch up when they look at you."}else
+
       if(f.name==='remember')memTag('remember',a.fact||'');
       else if(f.name==='forget')memTag('forget',a.fact||'');
       else if(f.name==='add_todo')memTag('todo',a.task||'');
@@ -1386,6 +1439,8 @@ async function onLiveTools(me,tc){
       else if(f.name==='add_journal_note')memTag('note',a.note||'');
       else if(f.name==='save_journal_entry'){memTag('note','Evening check-in: '+(a.entry||''));result='Saved to the journal'+(S.nurl?' and Notion.':'.')}
       else if(f.name==='claude_request_done'){const L=MEM.claude||[],i=fuzzy(L,a.words||'',x=>x.t);if(i<0)result='No saved request matches that.';else{const c=L.splice(i,1)[0];MEM.built=(MEM.built||[]).concat({t:c.t.replace(/^[\s\S]*?What I asked for:\s*/,'').split('\n')[0].slice(0,140),v:'by hand',at:Date.now()}).slice(-30);saveMem();result='Crossed off: '+c.t.slice(0,80)}}
+      else if(f.name==='remember_my_face'){if(stranger)result='Not allowed: the person in front of you is not recognised as the owner. Only the owner can do this from settings.';else{working(true);try{result=await enrollFace()}finally{working(false)}}}
+      else if(f.name==='forget_my_face'){if(stranger)result='Not allowed right now: you do not recognise this person as the owner.';else{localStorage.removeItem('buddyFace');who.known=null;stranger=false;result='Deleted the saved face.'}}
       else if(f.name==='get_time')result=nowText();
       else if(f.name==='rhythm')result=rhythmTool(a);
       else if(f.name==='save_for_claude')memTag('claude',a.request||'');
@@ -1659,9 +1714,11 @@ $('#rWater').onchange=e=>{const v=Math.round(+e.target.value);if(v>=15&&v<=480){
 $('#rJour').onchange=e=>{if(hm(e.target.value)!=null)rhSet('jTime',e.target.value)};
 $('#rQf').onchange=e=>{if(hm(e.target.value)!=null)rhSet('qFrom',e.target.value)};$('#rQt').onchange=e=>{if(hm(e.target.value)!=null)rhSet('qTo',e.target.value)};
 $('#tBrk').onclick=()=>{closeSet();setTimeout(()=>nudge('break'),600)};$('#tWater').onclick=()=>{closeSet();setTimeout(()=>nudge('water'),600)};$('#tJour').onclick=()=>{closeSet();setTimeout(()=>nudge('journal'),600)};
+function renderFace(){const el=$('#fstat');if(!el)return;const F=FACE();
+  el.textContent=`Face: ${F?'saved ('+F.samples.length+' looks, numbers only, on this phone)':'not saved yet'}${S.faceRec?(faceapi?' · model ready':frLoading?' · loading model':frErr?' · model error: '+frErr.slice(0,60):''):' · recognising is off'}${who.at?` · last check: ${who.known?'you':'not you'} (${who.dist.toFixed(2)}, under 0.50 = you) ${Math.round((Date.now()-who.at)/1000)}s ago`:''}`}
 function renderGest(){const el=$('#gstat');if(!el)return;const ago=t=>t?Math.round((Date.now()-t)/1000)+'s ago':'never';
   el.textContent=!S.gestures?'Gestures are off.':!S.eyes||!eyesOn?`Gestures can't run because the camera eyes are off${eyesErr?' (camera error: '+eyesErr.slice(0,80)+')':''}${asleepByUser?' while I sleep':''}. Turn on "Eyes that see you".`:`Gestures: ${gStat.state}${gStat.deleg?' ('+gStat.deleg+')':''}${gStat.err?' · error: '+gStat.err.slice(0,60):''} · checks: ${gStat.frames} · hand last seen: ${ago(gStat.lastHand)} · last gesture: ${gStat.last||'none'} ${gStat.last?ago(gStat.lastAt):''}${!faceSeen?' · (I only look for hands while I can see your face)':''}`}
-setInterval(()=>{if($('#set').classList.contains('open')){renderRhythm();renderGest()}},2000);
+setInterval(()=>{if($('#set').classList.contains('open')){renderRhythm();renderGest();renderFace()}},2000);
 $('#focusApps').onchange=e=>{S.focusApps=e.target.value.trim()||FOCUS_DEF;save();e.target.value=S.focusApps};
 $('#jcode').onchange=e=>{S.jcode=e.target.value.trim().toUpperCase();save();$('#jtest').click()};
 $('#jtest').onclick=async()=>{$('#jstat').textContent='Calling your PC...';const r=await jarvis('ping');$('#jstat').textContent=r.ok&&!r.unknown?'Connected: PC is '+r.msg+'. Try saying "open VS Code".':r.unknown?'No answer from your PC. Is it on, with the Jarvis window open?':r.msg};
@@ -1682,6 +1739,9 @@ $('#bMode').onclick=()=>{S.mode=S.mode==='wake'?'chat':'wake';save();apply();sta
 $('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else stopWake()};
 $('#bFull').onclick=goFull;
 $('#city').onchange=e=>{S.city=e.target.value.trim();S.geo=null;wx=null;save();weather().then(w=>caption(w?w.split('. Today')[0]:"I couldn't find that city.",3000))};
+$('#bFaceRec').onclick=async()=>{S.faceRec=!S.faceRec;save();apply();if(S.faceRec){if(!S.eyes){S.eyes=true;save();apply()}await startEyes();loadFaceRec()}else{stranger=false}renderFace()};
+$('#bEnroll').onclick=async()=>{$('#fstat').textContent='Look at the phone for about 5 seconds...';if(!S.eyes){S.eyes=true;save();apply()}await startEyes();$('#fstat').textContent=await enrollFace();setTimeout(renderFace,4000)};
+$('#bForgetFace').onclick=()=>{localStorage.removeItem('buddyFace');who.known=null;stranger=false;renderFace()};
 $('#bGest').onclick=async()=>{S.gestures=!S.gestures;save();apply();if(S.gestures){if(!S.eyes){S.eyes=true;save();apply()}await startEyes();loadGestures()}renderGest()};
 $('#bEyes').onclick=async()=>{S.eyes=!S.eyes;save();apply();if(S.eyes)await startEyes();else stopEyes();renderGest()};
 $('#nurl').onchange=e=>{S.nurl=e.target.value.trim();save()};
@@ -1710,7 +1770,7 @@ $('#moods').addEventListener('click',e=>{const a=e.target.dataset.a;if(a){closeS
   const m=e.target.dataset.m;if(m){closeSet();wake();setMood(m,2500);beep(SND[m]||SND.happy)}});
 /* Android back gesture: closes settings; on the face it needs two swipes to leave */
 let lastBack=0;
-function openSet(){if($('#set').classList.contains('open'))return;renderRhythm();renderGest();$('#set').classList.add('open');history.pushState({set:1},'')}
+function openSet(){if($('#set').classList.contains('open'))return;renderRhythm();renderGest();renderFace();$('#set').classList.add('open');history.pushState({set:1},'')}
 function closeSet(){if(!$('#set').classList.contains('open'))return;$('#set').classList.remove('open');if(history.state&&history.state.set)history.back();startWake()}
 window.addEventListener('popstate',()=>{
   if($('#set').classList.contains('open')){$('#set').classList.remove('open');startWake();return}

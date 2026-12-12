@@ -1,5 +1,5 @@
 // Offline cache + cross-origin isolation headers (lets the voice model use several CPU cores).
-const C='buddy-v55',F=['./','index.html','manifest.webmanifest','icon.png','tts-worker.js'];
+const C='buddy-v56',F=['./','index.html','manifest.webmanifest','icon.png','tts-worker.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(clients.claim()));
 function isolate(r){

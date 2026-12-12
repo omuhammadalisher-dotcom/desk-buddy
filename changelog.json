@@ -91,5 +91,14 @@
   "resolves": [
    "hand gestures?|thumbs? up|wave to"
   ]
+ },
+ {
+  "v": "v56",
+  "new": [
+   "recognising your face (on the phone, numbers only, no photos), greeting you by name and keeping your private stuff private from strangers"
+  ],
+  "resolves": [
+   "recogni[sz]e (my|your) face|knows? it'?s (me|you)|face recognition"
+  ]
  }
 ]
