@@ -1,0 +1,25 @@
+// Runs the free Kokoro voice model on the phone, off the main thread so the face stays smooth.
+import { KokoroTTS } from 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
+let ttsP;
+function load(){
+  if(!ttsP){
+    ttsP=KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{
+      dtype:'q8',device:'wasm',
+      progress_callback:p=>{if(p.status==='progress'&&p.total>5e6)postMessage({type:'progress',pct:Math.round(p.progress)})}
+    }).then(t=>{postMessage({type:'ready'});return t});
+    ttsP.catch(()=>{ttsP=null});
+  }
+  return ttsP;
+}
+onmessage=async e=>{
+  const {id,text,voice,speed}=e.data;
+  try{
+    const tts=await load();
+    if(!text){postMessage({type:'done',id});return}
+    for await (const {audio} of tts.stream(text,{voice,speed})){
+      const a=audio.audio;
+      postMessage({type:'chunk',id,audio:a,sr:audio.sampling_rate},[a.buffer]);
+    }
+    postMessage({type:'done',id});
+  }catch(err){postMessage({type:'error',id,error:String(err&&err.message||err)})}
+};

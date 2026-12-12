@@ -70,6 +70,10 @@ body.noclock #clock{display:none}
 button{font:inherit;cursor:pointer}
 .row button,#close,#test{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #444;background:#222;color:#eee}
 .row button.on{background:#eee;color:#111}
+.vlist{display:grid;gap:8px}
+.vlist button{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 14px;border-radius:12px;border:1px solid #444;background:#1b1b1b;color:#eee;text-align:left}
+.vlist button small{opacity:.6;display:block}
+.vlist button.on{border-color:var(--eye);background:#062a2e}
 input,select{width:100%;min-height:44px;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid #444;background:#000;color:#eee}
 #set p{font-size:13px;opacity:.6}
 button:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -91,7 +95,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><span>Tap me to talk. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><span>Just say "Hey buddy" and talk to me. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
   <h2>Buddy settings</h2>
   <h3>Eye colour</h3>
@@ -99,19 +103,13 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div class="row">
     <button id="bClock">Clock</button>
     <button id="bSound">Beeps</button>
-    <button id="bWake">Hey buddy (beta)</button>
+    <button id="bWake">Always listening</button>
     <button id="bFull">Full screen</button>
   </div>
-  <h3>Voice</h3>
-  <select id="style">
-    <option value="cute">Cute</option>
-    <option value="bubbly">Extra squeaky</option>
-    <option value="soft">Soft and calm</option>
-    <option value="normal">Normal</option>
-    <option value="beep">Beep talk (robot language, words shown on screen)</option>
-  </select>
-  <select id="voice"></select>
-  <button id="test">Test voice</button>
+  <h3>Voice: tap one to hear it, the last one you tap is used</h3>
+  <div class="vlist" id="vlist"></div>
+  <div class="row"><button id="bSqueak">Extra cute (higher pitch)</button></div>
+  <p>The first 4 are natural AI voices that run free on your phone. The first time you tap one it downloads about 90 MB once, so use Wi-Fi.</p>
   <h3>Brain</h3>
   <select id="prov">
     <option value="gemini">Google Gemini (free)</option>
@@ -131,13 +129,15 @@ const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
 const ALL=[...MOODS,'listening'];
-let S={eye:COLS[0],clock:false,sound:true,wake:false,voice:'',key:'',prov:'gemini',name:'',style:'cute'};
+let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true};
 try{Object.assign(S,JSON.parse(localStorage.getItem('buddy2')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('buddy2',JSON.stringify(S))}catch(e){}};
+if((S.ver||0)<3){S.wake=true;S.ver=3;save()}
 let hist=[];try{hist=JSON.parse(localStorage.getItem('buddyChat')||'[]')}catch(e){}
 const saveHist=()=>{hist=hist.slice(-20);try{localStorage.setItem('buddyChat',JSON.stringify(hist))}catch(e){}};
 
 let dragging=false,holdT,down=null,lastTap=0,tapT=null;
+let asleepByUser=false;
 let mood='',moodT,last=Date.now(),asleep=false,ac,busy=false,listening=false;
 
 /* ---------- face ---------- */
@@ -148,7 +148,7 @@ function apply(){
   $('#bSound').classList.toggle('on',S.sound);
   $('#bWake').classList.toggle('on',S.wake);
   $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
-  $('#key').value=S.key;$('#style').value=S.style;$('#prov').value=S.prov;$('#name').value=S.name;
+  $('#key').value=S.key;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;
 }
 $('#moods').innerHTML=MOODS.map(m=>`<button data-m="${m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('');
 function setMood(m,ms){
@@ -210,17 +210,67 @@ function wake(){
 
 /* ---------- speaking ---------- */
 const synth=window.speechSynthesis;
-const STYLES={cute:{pitch:1.75,rate:1.12},bubbly:{pitch:2,rate:1.22},soft:{pitch:1.3,rate:.95},normal:{pitch:1,rate:1}};
-function voices(){
-  if(!synth)return;
-  const v=synth.getVoices().filter(x=>/^en/i.test(x.lang));
-  $('#voice').innerHTML='<option value="">Auto (best English voice)</option>'+v.map(x=>`<option value="${x.name.replace(/"/g,'&quot;')}">${x.name.replace(/</g,'&lt;')}</option>`).join('');
-  $('#voice').value=S.voice;
+const VOICES=[
+  ['k:af_heart','Heart','Warm and friendly'],
+  ['k:af_bella','Bella','Bright and lively'],
+  ['k:af_nicole','Nicole','Soft, almost whispery'],
+  ['k:af_sky','Sky','Light and young'],
+  ['phone','Phone voice','Instant, built into your phone'],
+  ['beep','Beep talk','Robot chirps, words on screen']
+];
+function renderVoices(){
+  $('#vlist').innerHTML=VOICES.map(([id,n,d])=>`<button data-v="${id}" class="${S.v===id?'on':''}"><span>${n}<small>${d}</small></span><span aria-hidden="true">${S.v===id?'Selected':'Play'}</span></button>`).join('');
 }
-if(synth){voices();synth.onvoiceschanged=voices}
 function pickVoice(){
   const v=synth.getVoices();
-  return v.find(x=>x.name===S.voice)||v.find(x=>/en.US/i.test(x.lang)&&/google/i.test(x.name))||v.find(x=>/en.US/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang));
+  return v.find(x=>/en.US/i.test(x.lang)&&/google/i.test(x.name))||v.find(x=>/en.US/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang));
+}
+/* Kokoro natural voice, generated in a worker and played through Web Audio */
+let ttsW,ttsId=0;const ttsJobs={};
+function ttsWorker(){
+  if(ttsW)return ttsW;
+  ttsW=new Worker('tts-worker.js',{type:'module'});
+  ttsW.onmessage=e=>{
+    const m=e.data,j=ttsJobs[m.id];
+    if(m.type==='progress'){caption(`Downloading my new voice... ${m.pct}%`);return}
+    if(m.type==='ready'){return}
+    if(!j)return;
+    if(m.type==='chunk'){
+      const buf=ac.createBuffer(1,m.audio.length,m.sr);buf.copyToChannel(m.audio,0);
+      const src=ac.createBufferSource();src.buffer=buf;src.playbackRate.value=j.rate;
+      src.connect(ac.destination);
+      const t=Math.max(j.t,ac.currentTime+.03);src.start(t);j.t=t+buf.duration/j.rate;
+      j.srcs.push(src);
+      if(!j.started){j.started=true;B.classList.add('talking');caption(j.text)}
+    }else if(m.type==='done'){
+      setTimeout(()=>{delete ttsJobs[m.id];j.res()},Math.max(0,(j.t-ac.currentTime)*1000)+80);
+    }else if(m.type==='error'){delete ttsJobs[m.id];j.rej(new Error(m.error))}
+  };
+  ttsW.onerror=()=>{for(const k in ttsJobs){ttsJobs[k].rej(new Error('worker'));delete ttsJobs[k]}ttsW=null};
+  return ttsW;
+}
+function kokoro(text,voice){
+  return new Promise((res,rej)=>{
+    if(!ac){rej(new Error('no audio'));return}
+    const id=++ttsId;
+    ttsJobs[id]={res,rej,t:0,srcs:[],text,started:false,rate:S.squeak?1.13:1};
+    ttsWorker().postMessage({id,text,voice,speed:S.squeak?.92:1});
+  });
+}
+function stopTalking(){
+  synth&&synth.cancel();
+  for(const k in ttsJobs){ttsJobs[k].srcs.forEach(x=>{try{x.stop()}catch(e){}});ttsJobs[k].res();delete ttsJobs[k]}
+}
+function phoneSpeak(text){
+  return new Promise(res=>{
+    if(!synth){res();return}
+    synth.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    const v=pickVoice();if(v){u.voice=v;u.lang=v.lang}
+    u.pitch=S.squeak?1.7:1.15;u.rate=1.08;
+    u.onend=res;u.onerror=res;
+    synth.speak(u);
+  });
 }
 /* robot "beep talk": one chirp per syllable-ish chunk, like a little creature */
 function beepTalk(text){
@@ -242,57 +292,69 @@ function beepTalk(text){
   });
 }
 function speak(text){
-  return new Promise(res=>{
-    caption(text);
-    B.classList.add('talking');
-    const done=()=>{B.classList.remove('talking');clearTimeout(sayT);sayT=setTimeout(()=>$('#say').classList.remove('on'),1800);res()};
-    if(S.style==='beep'||!synth){beepTalk(text).then(done);return}
-    synth.cancel();
-    const u=new SpeechSynthesisUtterance(text);
-    const v=pickVoice();if(v){u.voice=v;u.lang=v.lang}
-    const st=STYLES[S.style]||STYLES.cute;
-    u.pitch=st.pitch;u.rate=st.rate;
-    u.onend=done;u.onerror=done;
-    synth.speak(u);
-  });
+  caption(text);
+  const done=()=>{B.classList.remove('talking');clearTimeout(sayT);sayT=setTimeout(()=>$('#say').classList.remove('on'),1800)};
+  stopTalking();
+  if(S.v==='beep'){B.classList.add('talking');return beepTalk(text).then(done)}
+  if(S.v==='phone'||!S.v.startsWith('k:')){B.classList.add('talking');return phoneSpeak(text).then(done)}
+  return kokoro(text,S.v.slice(2)).catch(err=>{console.warn(err);B.classList.add('talking');return phoneSpeak(text)}).then(done);
 }
 
 /* ---------- listening ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const WAKE=/\b(?:(?:hey|hi|ok|okay|yo|hello)\s+)?(buddy|buddie|body|bodie|bodhi|birdie|buddha|bunny)\b/i;
 let rec,wakeRec;
-function listen(){
+function stopWake(){if(wakeRec){wakeRec.onend=null;try{wakeRec.abort()}catch(e){}wakeRec=null}}
+function listen(quiet){
   if(!SR){speak("Sorry, this browser can't hear me. Try Chrome.");setMood('sad',2000);return}
   if(listening||busy)return;
-  if(wakeRec)try{wakeRec.abort()}catch(e){}
-  synth&&synth.cancel();
-  listening=true;setMood('listening');beep(SND.listen);caption('Listening...');
+  stopWake();
+  stopTalking();
+  listening=true;setMood('listening');if(!quiet)beep(SND.listen);caption(quiet?'...':'Listening...');
   rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;rec.maxAlternatives=1;
-  let final='';
-  rec.onresult=e=>{let t='';for(const r of e.results){t+=r[0].transcript;if(r.isFinal)final=t}caption(t)};
-  rec.onerror=e=>{if(e.error==='not-allowed')speak('I need microphone permission. Tap allow when Chrome asks.')};
+  let final='',heard=false;
+  rec.onresult=e=>{let t='';heard=true;for(const r of e.results){t+=r[0].transcript;if(r.isFinal)final=t}caption(t)};
+  rec.onerror=e=>{if(e.error==='not-allowed'){S.wake=false;save();apply();speak('I need microphone permission. Tap allow when Chrome asks.')}};
   rec.onend=()=>{
     listening=false;setMood('');
-    if(final.trim())handle(final.trim());
+    if(final.trim())handle(final.replace(WAKE,'').trim()||'hello');
     else{$('#say').classList.remove('on');startWake()}
   };
-  try{rec.start()}catch(e){listening=false;setMood('')}
+  try{rec.start()}catch(e){listening=false;setMood('');startWake()}
 }
-/* optional "hey buddy" wake word: keeps listening in the background while open */
+/* always-listening mode: waits for "buddy" / "hey buddy", then answers */
+let wakeFails=0;
 function startWake(){
-  if(!S.wake||!SR||listening||busy||document.hidden)return;
-  try{wakeRec&&wakeRec.abort()}catch(e){}
-  wakeRec=new SR();wakeRec.lang=navigator.language||'en-US';wakeRec.continuous=true;wakeRec.interimResults=true;
-  wakeRec.onresult=e=>{
-    const t=[...e.results].map(r=>r[0].transcript).join(' ').toLowerCase();
-    if(/\b(hey|hi|okay|ok) (buddy|body|bodie|birdie)\b/.test(t)){
-      const rest=t.split(/(?:buddy|body|bodie|birdie)/).pop().trim();
-      wakeRec.onend=null;try{wakeRec.abort()}catch(_){}
-      wake();
-      if(rest.split(' ').length>2)handle(rest);else listen();
+  if(!S.wake||!SR||listening||busy||document.hidden||asleepByUser)return;
+  stopWake();
+  const r=new SR();wakeRec=r;
+  r.lang=navigator.language||'en-US';r.continuous=true;r.interimResults=true;
+  let armed=false,started=Date.now();
+  r.onresult=e=>{
+    wakeFails=0;
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const res=e.results[i],t=res[0].transcript;
+      const m=t.match(WAKE);
+      if(!m)continue;
+      if(!armed){armed=true;wake();setMood('wow');look(0,0);beep(SND.listen)}
+      const rest=t.slice(m.index+m[0].length).replace(/^[\s,.!?]+/,'');
+      if(rest)caption(rest);
+      if(res.isFinal){
+        stopWake();setMood('');
+        if(rest.split(/\s+/).length>=2)handle(rest);else listen(true);
+        return;
+      }
     }
   };
-  wakeRec.onend=()=>setTimeout(startWake,400);
-  try{wakeRec.start()}catch(e){}
+  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){S.wake=false;save();apply()}};
+  r.onend=()=>{
+    if(wakeRec!==r)return;
+    wakeRec=null;
+    if(armed&&!listening&&!busy){setMood('');listen(true);return}
+    if(Date.now()-started<1500)wakeFails++;
+    setTimeout(startWake,wakeFails>5?5000:250);
+  };
+  try{r.start()}catch(e){setTimeout(startWake,1000)}
 }
 
 /* ---------- brain ---------- */
@@ -363,7 +425,7 @@ It is ${d.toLocaleString()} for the user.`;
   return[m,out||'Okay!'];
 }
 async function handle(text){
-  busy=true;wake();caption('"'+text+'"');
+  stopWake();busy=true;wake();caption('"'+text+'"');
   let res=local(text);
   if(!res){
     setMood('thinking');look(4,-3);
@@ -378,7 +440,8 @@ async function handle(text){
   }
   setMood(res[0]);
   await speak(res[1]);
-  setMood('');busy=false;last=Date.now();startWake();
+  setMood('');busy=false;last=Date.now();
+  if(S.wake&&!asleep)setTimeout(()=>listen(true),250);else startWake();
 }
 
 /* ---------- touch: tap = talk, double tap = tickle, drag = look, hold = settings ---------- */
@@ -401,7 +464,7 @@ face.addEventListener('pointerup',()=>{
   const now=Date.now();
   if(now-lastTap<320){clearTimeout(tapT);lastTap=0;setMood('happy',1500);beep(SND.happy);return}
   lastTap=now;
-  tapT=setTimeout(()=>{if(listening){try{rec.stop()}catch(e){}}else if(busy){synth&&synth.cancel()}else listen()},330);
+  tapT=setTimeout(()=>{if(listening){try{rec.stop()}catch(e){}}else if(busy){stopTalking()}else listen()},330);
 });
 face.addEventListener('contextmenu',e=>e.preventDefault());
 
@@ -409,11 +472,10 @@ face.addEventListener('contextmenu',e=>e.preventDefault());
 $('#cols').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.eye=c;save();apply()}});
 $('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
 $('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
-$('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else try{wakeRec.onend=null;wakeRec.abort()}catch(e){}};
+$('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else stopWake()};
 $('#bFull').onclick=goFull;
-$('#voice').onchange=e=>{S.voice=e.target.value;save()};
-$('#style').onchange=e=>{S.style=e.target.value;save();speak('Hi! Do you like this voice?')};
-$('#test').onclick=()=>speak('Hi! I am your desk buddy. Nice to meet you!');
+$('#vlist').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.v=b.dataset.v;save();renderVoices();speak("Hi! I'm your desk buddy. Do you like my voice?")});
+$('#bSqueak').onclick=()=>{S.squeak=!S.squeak;save();apply();speak('How about now?')};
 $('#key').onchange=e=>{S.key=e.target.value.trim();if(/^AIza/.test(S.key))S.prov='gemini';else if(/^gsk_/.test(S.key))S.prov='groq';save();apply();if(S.key)speak('Yay, I have a brain now! Tap me and ask me anything.')};
 $('#prov').onchange=e=>{S.prov=e.target.value;save()};
 $('#name').onchange=e=>{S.name=e.target.value.trim();save()};
