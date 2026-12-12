@@ -23,6 +23,22 @@ body.dizzy #mouth{animation:wobble .3s ease-in-out infinite alternate}
 @keyframes orbit{from{transform:rotate(0) translateX(2vmin) rotate(0)}to{transform:rotate(360deg) translateX(2vmin) rotate(-360deg)}}
 @keyframes wobble{from{transform:rotate(-12deg) scaleX(.8)}to{transform:rotate(12deg) scaleX(1.1)}}
 body.facedown{filter:brightness(.15)}
+/* boot-up: a glowing line, then the eyes pop open */
+#boot{position:fixed;left:50%;top:50%;width:0;height:.6vmin;margin-top:-.3vmin;border-radius:1vmin;background:var(--eye);box-shadow:0 0 4vmin var(--eye);transform:translateX(-50%);opacity:0;pointer-events:none;z-index:2}
+body.booting #boot{animation:bootline 1s ease-out forwards}
+@keyframes bootline{0%{opacity:0;width:0}25%{opacity:1;width:70vmin}55%{opacity:1;width:70vmin;height:.6vmin}100%{opacity:0;width:70vmin;height:30vmin;margin-top:-15vmin;border-radius:8vmin}}
+body.booting #head{animation:bootface 1.5s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes bootface{0%,45%{opacity:0;transform:scale(.6)}75%{opacity:1;transform:scale(1.06)}100%{opacity:1;transform:none}}
+body.booting .eye{animation:booteye 1.5s ease-out both}
+@keyframes booteye{0%,50%{transform:scaleY(.05)}70%{transform:scaleY(1.15)}85%{transform:scaleY(.9)}100%{transform:none}}
+/* ambient clock while asleep */
+#amb{position:fixed;left:50%;top:50%;transform:translate(calc(-50% + var(--ax,0px)),calc(-50% + var(--ay,0px)));text-align:center;opacity:0;pointer-events:none;transition:opacity 1.2s,transform 2s;font-variant-numeric:tabular-nums}
+#amb b{display:block;font-size:22vmin;font-weight:200;letter-spacing:-.02em;line-height:1}
+#amb span{display:block;font-size:4.2vmin;opacity:.6;margin-top:1vmin}
+body.asleep.ambient #amb{opacity:.55}
+body.asleep.ambient.night #amb{opacity:.22}
+body.asleep.ambient #head{transform:translateY(32vmin) scale(.45)!important;opacity:.6}
+body.facedown #amb{opacity:0!important}
 /* little idle moves */
 body.yawn .lid.top{transform:translateY(-45%)!important}
 body.yawn .lid.bot{transform:translateY(60%)!important}
@@ -155,6 +171,8 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="say"></div>
   <div id="you"></div>
   <div id="snap"></div>
+  <div id="boot"></div>
+  <div id="amb"><b></b><span></span></div>
   <div id="notes"></div>
   <button id="watch"><i></i>Watching you · tap to stop</button>
   <div id="work" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -166,13 +184,16 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v37</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v38</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v37</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v38</small></h2>
+  <h3>Theme</h3>
+  <div class="row" id="themes"></div>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
     <button id="bClock">Clock</button>
+    <button id="bAmb">Clock while asleep</button>
     <button id="bWords">Show words</button>
     <button id="bBarge">Let me interrupt</button>
     <button id="bSaver">Battery saver</button>
@@ -227,9 +248,10 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v37';
+const VER='v38';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
+const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
 const ALL=[...MOODS,'listening'];
 let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat',barge:true,lang:'en-US',nurl:'',nsec:'',city:'',geo:null,eyes:false,words:false,patience:'normal',brain:'fast'};
@@ -419,6 +441,16 @@ function stopWatch(){
   if(camStream){const t=camStream.getVideoTracks()[0];t&&t.applyConstraints({width:{ideal:320},height:{ideal:240}}).catch(()=>{})}
   log('camera: live eyes off');
 }
+/* ambient clock: updates every 20 s, drifts a little so the screen doesn't burn in, dims at night */
+function ambTick(){
+  const d=new Date(),h=d.getHours();
+  B.classList.toggle('night',h>=22||h<6);
+  const a=$('#amb');
+  a.querySelector('b').textContent=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}).replace(/\s?[AP]M$/i,'');
+  a.querySelector('span').textContent=d.toLocaleDateString([], {weekday:'long',month:'short',day:'numeric'})+(wx?' · '+wx.split('. Today')[0].replace(/^.*?now:\s*/,''):'');
+  if(d.getSeconds()<20){a.style.setProperty('--ax',(Math.random()*24-12).toFixed(0)+'px');a.style.setProperty('--ay',(Math.random()*24-12).toFixed(0)+'px')}
+}
+setInterval(ambTick,20000);setTimeout(ambTick,50);
 /* ---------- dance mode: listens to music ON THE PHONE ONLY (nothing is sent anywhere) and bops to the beat ---------- */
 let dance=null;
 async function startDance(){
@@ -565,7 +597,9 @@ let mood='',moodT,last=Date.now(),asleep=false,ac,busy=false,listening=false;
 
 /* ---------- face ---------- */
 function apply(){
-  document.documentElement.style.setProperty('--eye',S.eye);
+  document.documentElement.style.setProperty('--eye',S.eye);document.documentElement.style.setProperty('--blush',S.blush||'#ff7eb6');
+  $('#themes').innerHTML=THEMES.map(([n,e,b])=>`<button data-t="${n}" class="${S.eye===e&&(S.blush||'#ff7eb6')===b?'on':''}" style="border-color:${e};color:${e}">${n}</button>`).join('');
+  $('#bAmb').classList.toggle('on',S.ambient!==false);B.classList.toggle('ambient',S.ambient!==false);
   B.classList.toggle('noclock',!S.clock);
   $('#bClock').classList.toggle('on',S.clock);$('#bWords').classList.toggle('on',S.words);$('#bBarge').classList.toggle('on',S.barge);$('#bSleepEar').classList.toggle('on',!!S.sleepEar);$('#bSaver').classList.toggle('on',!!S.saver);document.body.classList.toggle('nowords',!S.words);$('#patience').value=S.patience;$('#brain').value=S.brain||'fast';
   $('#bSound').classList.toggle('on',S.sound);
@@ -1319,6 +1353,8 @@ face.addEventListener('contextmenu',e=>e.preventDefault());
 
 /* ---------- settings ---------- */
 $('#cols').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.eye=c;save();apply()}});
+$('#themes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=THEMES.find(x=>x[0]===b.dataset.t);S.eye=t[1];S.blush=t[2];save();apply()});
+$('#bAmb').onclick=()=>{S.ambient=S.ambient===false;save();apply()};
 $('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
 $('#claudecard').addEventListener('pointerdown',e=>e.stopPropagation());
 $('#claudecard').onclick=e=>{e.stopPropagation();const c=$('#claudecard');window.open(c.dataset.url,'_blank');c.classList.remove('on')};
@@ -1390,7 +1426,8 @@ $('#gate').addEventListener('click',()=>{
     setTimeout(()=>{if(!busy&&!listening)briefing()},1500)}
   refreshNotionIndex();
   history.replaceState({base:1},'');history.pushState({face:1},'');
-  $('#gate').remove();last=Date.now();setMood('happy',1400);beep(SND.wake);
+  $('#gate').remove();last=Date.now();B.classList.add('booting');setTimeout(()=>B.classList.remove('booting'),1700);
+  beep([[300,.08],[450,.08],[600,.08],[900,.16]]);setTimeout(()=>{setMood('happy',1400);beep(SND.happy)},1300);
   if(isLive())startLive();else startWake();
 });
 window.buddyTest=t=>handle(t);window.buddyAway=ms=>{absentSince=Date.now()-ms};
