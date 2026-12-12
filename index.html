@@ -95,7 +95,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><span>Just say "Hey buddy" and talk to me. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
   <h2>Buddy settings</h2>
   <h3>Eye colour</h3>
@@ -104,6 +104,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <button id="bClock">Clock</button>
     <button id="bSound">Beeps</button>
     <button id="bWake">Always listening</button>
+    <button id="bMode">Need "Hey buddy" first</button>
     <button id="bFull">Full screen</button>
   </div>
   <h3>Voice: tap one to hear it, the last one you tap is used</h3>
@@ -129,10 +130,10 @@ const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
 const ALL=[...MOODS,'listening'];
-let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true};
+let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('buddy2')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('buddy2',JSON.stringify(S))}catch(e){}};
-if((S.ver||0)<3){S.wake=true;S.ver=3;save()}
+if((S.ver||0)<4){S.wake=true;S.mode='chat';S.ver=4;save()}
 let hist=[];try{hist=JSON.parse(localStorage.getItem('buddyChat')||'[]')}catch(e){}
 const saveHist=()=>{hist=hist.slice(-20);try{localStorage.setItem('buddyChat',JSON.stringify(hist))}catch(e){}};
 
@@ -146,7 +147,7 @@ function apply(){
   B.classList.toggle('noclock',!S.clock);
   $('#bClock').classList.toggle('on',S.clock);
   $('#bSound').classList.toggle('on',S.sound);
-  $('#bWake').classList.toggle('on',S.wake);
+  $('#bWake').classList.toggle('on',S.wake);$('#bMode').classList.toggle('on',S.mode==='wake');
   $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
   $('#key').value=S.key;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;
 }
@@ -226,24 +227,24 @@ function pickVoice(){
   return v.find(x=>/en.US/i.test(x.lang)&&/google/i.test(x.name))||v.find(x=>/en.US/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang));
 }
 /* Kokoro natural voice, generated in a worker and played through Web Audio */
-let ttsW,ttsId=0;const ttsJobs={};
+let ttsW,ttsId=0,playEnd=0;const ttsJobs={};const liveSrcs=new Set();
 function ttsWorker(){
   if(ttsW)return ttsW;
   ttsW=new Worker('tts-worker.js',{type:'module'});
   ttsW.onmessage=e=>{
     const m=e.data,j=ttsJobs[m.id];
-    if(m.type==='progress'){caption(`Downloading my new voice... ${m.pct}%`);return}
-    if(m.type==='ready'){return}
-    if(!j)return;
+    if(m.type==='progress'){caption(`Downloading my voice... ${m.pct}%`);return}
+    if(m.type==='ready'||!j)return;
     if(m.type==='chunk'){
       const buf=ac.createBuffer(1,m.audio.length,m.sr);buf.copyToChannel(m.audio,0);
       const src=ac.createBufferSource();src.buffer=buf;src.playbackRate.value=j.rate;
       src.connect(ac.destination);
-      const t=Math.max(j.t,ac.currentTime+.03);src.start(t);j.t=t+buf.duration/j.rate;
-      j.srcs.push(src);
-      if(!j.started){j.started=true;B.classList.add('talking');caption(j.text)}
+      const t=Math.max(playEnd,ac.currentTime+.03);src.start(t);playEnd=t+buf.duration/j.rate;
+      liveSrcs.add(src);src.onended=()=>liveSrcs.delete(src);
+      B.classList.add('talking');
     }else if(m.type==='done'){
-      setTimeout(()=>{delete ttsJobs[m.id];j.res()},Math.max(0,(j.t-ac.currentTime)*1000)+80);
+      delete ttsJobs[m.id];
+      setTimeout(j.res,Math.max(0,(playEnd-ac.currentTime)*1000)+60);
     }else if(m.type==='error'){delete ttsJobs[m.id];j.rej(new Error(m.error))}
   };
   ttsW.onerror=()=>{for(const k in ttsJobs){ttsJobs[k].rej(new Error('worker'));delete ttsJobs[k]}ttsW=null};
@@ -253,22 +254,24 @@ function kokoro(text,voice){
   return new Promise((res,rej)=>{
     if(!ac){rej(new Error('no audio'));return}
     const id=++ttsId;
-    ttsJobs[id]={res,rej,t:0,srcs:[],text,started:false,rate:S.squeak?1.13:1};
+    ttsJobs[id]={res,rej,rate:S.squeak?1.13:1};
     ttsWorker().postMessage({id,text,voice,speed:S.squeak?.92:1});
   });
 }
 function stopTalking(){
   synth&&synth.cancel();
-  for(const k in ttsJobs){ttsJobs[k].srcs.forEach(x=>{try{x.stop()}catch(e){}});ttsJobs[k].res();delete ttsJobs[k]}
+  liveSrcs.forEach(x=>{try{x.stop()}catch(e){}});liveSrcs.clear();playEnd=0;
+  for(const k in ttsJobs){ttsJobs[k].res();delete ttsJobs[k]}
+  if(sp)sp.dead=true;
 }
 function phoneSpeak(text){
   return new Promise(res=>{
     if(!synth){res();return}
-    synth.cancel();
     const u=new SpeechSynthesisUtterance(text);
     const v=pickVoice();if(v){u.voice=v;u.lang=v.lang}
     u.pitch=S.squeak?1.7:1.15;u.rate=1.08;
     u.onend=res;u.onerror=res;
+    B.classList.add('talking');
     synth.speak(u);
   });
 }
@@ -291,14 +294,25 @@ function beepTalk(text){
     setTimeout(res,(t-ac.currentTime)*1000+100);
   });
 }
-function speak(text){
-  caption(text);
-  const done=()=>{B.classList.remove('talking');clearTimeout(sayT);sayT=setTimeout(()=>$('#say').classList.remove('on'),1800)};
-  stopTalking();
-  if(S.v==='beep'){B.classList.add('talking');return beepTalk(text).then(done)}
-  if(S.v==='phone'||!S.v.startsWith('k:')){B.classList.add('talking');return phoneSpeak(text).then(done)}
-  return kokoro(text,S.v.slice(2)).catch(err=>{console.warn(err);B.classList.add('talking');return phoneSpeak(text)}).then(done);
+/* speaker: sentences can be added while the brain is still writing, they play in order */
+let sp=null;
+function spBegin(){stopTalking();sp={chain:Promise.resolve(),text:'',dead:false};return sp}
+function spAdd(sentence){
+  const me=sp;if(!me||me.dead||!sentence.trim())return;
+  me.text+=(me.text?' ':'')+sentence;caption(me.text);
+  if(S.v.startsWith('k:')){
+    const p=kokoro(sentence,S.v.slice(2)).catch(err=>{console.warn(err);return me.chain.then(()=>me.dead||phoneSpeak(sentence))});
+    me.chain=Promise.all([me.chain,p]);
+  }else if(S.v==='beep'){me.chain=me.chain.then(()=>{if(me.dead)return;B.classList.add('talking');return beepTalk(sentence)})}
+  else me.chain=me.chain.then(()=>me.dead||phoneSpeak(sentence));
 }
+async function spEnd(){
+  const me=sp;if(!me)return;
+  await me.chain;
+  if(sp===me){B.classList.remove('talking');clearTimeout(sayT);sayT=setTimeout(()=>$('#say').classList.remove('on'),1800)}
+}
+const splitSentences=t=>(t.match(/[^.!?]+[.!?]*\s*/g)||[t]).map(x=>x.trim()).filter(Boolean);
+function speak(text){spBegin();splitSentences(text).forEach(spAdd);return spEnd()}
 
 /* ---------- listening ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -322,27 +336,32 @@ function listen(quiet){
   };
   try{rec.start()}catch(e){listening=false;setMood('');startWake()}
 }
-/* always-listening mode: waits for "buddy" / "hey buddy", then answers */
+/* always-listening: in "chat" mode anything you say gets an answer; in "wake" mode only after "buddy" */
 let wakeFails=0;
 function startWake(){
-  if(!S.wake||!SR||listening||busy||document.hidden||asleepByUser)return;
+  if(!S.wake||!SR||listening||busy||document.hidden)return;
   stopWake();
   const r=new SR();wakeRec=r;
   r.lang=navigator.language||'en-US';r.continuous=true;r.interimResults=true;
   let armed=false,started=Date.now();
+  const needWake=()=>S.mode==='wake'||asleepByUser;
   r.onresult=e=>{
     wakeFails=0;
     for(let i=e.resultIndex;i<e.results.length;i++){
-      const res=e.results[i],t=res[0].transcript;
-      const m=t.match(WAKE);
-      if(!m)continue;
-      if(!armed){armed=true;wake();setMood('wow');look(0,0);beep(SND.listen)}
-      const rest=t.slice(m.index+m[0].length).replace(/^[\s,.!?]+/,'');
-      if(rest)caption(rest);
-      if(res.isFinal){
-        stopWake();setMood('');
-        if(rest.split(/\s+/).length>=2)handle(rest);else listen(true);
-        return;
+      const res=e.results[i],t=res[0].transcript.trim(),m=t.match(WAKE);
+      if(needWake()){
+        if(!m)continue;
+        if(!armed){armed=true;asleepByUser=false;wake();setMood('wow');look(0,0);beep(SND.listen)}
+        const rest=t.slice(m.index+m[0].length).replace(/^[\s,.!?]+/,'');
+        if(rest)caption(rest);
+        if(res.isFinal){stopWake();setMood('');if(rest.split(/\s+/).length>=2)handle(rest);else listen(true);return}
+      }else{
+        const words=t.split(/\s+/).filter(Boolean).length;
+        if(!res.isFinal){if(words>=2){if(!armed){armed=true;wake();setMood('listening')}caption(t)}continue}
+        const conf=res[0].confidence;
+        /* ignore single words, mumbles and low-confidence background noise */
+        if(words<2||(conf>0&&conf<.45)){armed=false;setMood('');$('#say').classList.remove('on');continue}
+        stopWake();setMood('');handle(t.replace(WAKE,'').trim()||t);return;
       }
     }
   };
@@ -350,9 +369,10 @@ function startWake(){
   r.onend=()=>{
     if(wakeRec!==r)return;
     wakeRec=null;
-    if(armed&&!listening&&!busy){setMood('');listen(true);return}
-    if(Date.now()-started<1500)wakeFails++;
-    setTimeout(startWake,wakeFails>5?5000:250);
+    if(armed&&needWake()&&!listening&&!busy){setMood('');listen(true);return}
+    if(armed&&mood==='listening')setMood('');
+    if(Date.now()-started<1500)wakeFails++;else wakeFails=0;
+    setTimeout(startWake,wakeFails>5?5000:200);
   };
   try{r.start()}catch(e){setTimeout(startWake,1000)}
 }
@@ -377,7 +397,7 @@ function local(t){
   let m=s.match(/(?:timer|remind me).*?(\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*(second|sec|minute|min|hour)/);
   if(m){const n=+m[1]||NUM[m[1]]||1,u=m[2][0]==='s'?1:m[2][0]==='m'?60:3600;setTimer(n*u);return['happy',`Okay, timer set for ${n} ${m[2].replace(/^sec$/,'second').replace(/^min$/,'minute')}${n>1?'s':''}.`]}
   if(/(cancel|stop) (the )?timer/.test(s)){clearInterval(timerI);$('#timer').textContent='';return['happy','Timer cancelled.']}
-  if(/go to sleep|good ?night/.test(s)){setTimeout(()=>{asleep=true;B.classList.add('asleep');beep(SND.sleep)},2200);return['sleepy','Goodnight!']}
+  if(/go to sleep|good ?night|stop listening|be quiet/.test(s)){asleepByUser=true;setTimeout(()=>{asleep=true;B.classList.add('asleep');beep(SND.sleep)},2200);return['sleepy','Okay, sleeping. Say hey buddy to wake me.']}
   for(const c of [['blue',0],['green',1],['yellow',2],['pink',3],['orange',4],['white',5]])
     if(new RegExp(`(turn|go|change|eyes).*${c[0]}`).test(s)){S.eye=COLS[c[1]];save();apply();return['happy',`Ooh, ${c[0]}!`]}
   if(!S.key){
@@ -389,59 +409,103 @@ function local(t){
   }
   return null;
 }
-async function ask(text){
+let gemOk=null;try{gemOk=JSON.parse(localStorage.getItem('gemOk')||'null')}catch(e){}
+async function* sse(r){
+  const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+  for(;;){
+    const {value,done}=await rd.read();if(done)break;
+    buf+=dec.decode(value,{stream:true});
+    let k;while((k=buf.indexOf('\n'))>=0){const line=buf.slice(0,k).trim();buf=buf.slice(k+1);if(line.startsWith('data:'))yield line.slice(5).trim()}
+  }
+}
+async function geminiStream(system){
+  const base={systemInstruction:{parts:[{text:system}]},
+    contents:hist.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),
+    generationConfig:{maxOutputTokens:400}};
+  const tries=gemOk?[gemOk]:[];
+  for(const model of ['gemini-flash-lite-latest','gemini-flash-latest','gemini-2.5-flash-lite','gemini-2.5-flash'])
+    for(const nothink of [true,false])tries.push({model,nothink});
+  let r,last;
+  for(const t of tries){
+    const body=structuredClone(base);if(t.nothink)body.generationConfig.thinkingConfig={thinkingBudget:0};
+    r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${t.model}:streamGenerateContent?alt=sse`,{
+      method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},body:JSON.stringify(body)});
+    if(r.ok){if(!gemOk||gemOk.model!==t.model||gemOk.nothink!==t.nothink){gemOk=t;try{localStorage.setItem('gemOk',JSON.stringify(t))}catch(e){}}return r}
+    let err={};try{err=(await r.json()).error||{}}catch(e){}
+    last={status:r.status,err};
+    if(/api key|API_KEY/i.test(JSON.stringify(err))||r.status===403)throw{status:401};
+    if(r.status===429)throw{status:429};
+    if(gemOk&&t===tries[0]){gemOk=null}
+  }
+  throw{status:last?last.status:0};
+}
+async function ask(text,onStart,onSentence){
   const d=new Date();
-  const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so reply in one to three short spoken sentences: no lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful.
+  const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so keep replies short: usually one or two short sentences, and make the first sentence very short. No lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful. The user's words come from speech recognition, so guess sensibly if a word looks wrong.
 Start every reply with exactly one mood tag in square brackets, chosen from: [happy] [sad] [angry] [wow] [sleepy] [love] [thinking]. If the user asks for a timer or reminder, add a tag like [timer:300] with the seconds right after the mood tag.
 It is ${d.toLocaleString()} for the user.`;
   hist.push({role:'user',content:text});
-  let r,out;
-  if(S.prov==='gemini'){
-    const body=JSON.stringify({systemInstruction:{parts:[{text:system}]},
-      contents:hist.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),
-      generationConfig:{maxOutputTokens:2048}});
-    for(const model of ['gemini-flash-latest','gemini-2.5-flash','gemini-flash-lite-latest']){
-      r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
-        method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},body});
-      if(r.status!==404&&r.status!==503)break;
+  let full='',buf='',started=false;
+  const feed=piece=>{
+    full+=piece;buf+=piece;
+    buf=buf.replace(/\[timer:(\d+)\]/g,(_,x)=>{setTimer(+x);return''});
+    if(!started){
+      const m=buf.match(/^\s*\[(\w+)\]\s*/);
+      if(m){started=true;onStart(MOODS.includes(m[1])?m[1]:'happy');buf=buf.slice(m[0].length)}
+      else if(buf.length>12||!/^\s*\[/.test(buf)){started=true;onStart('happy')}
+      else return;
     }
-    if(!r.ok){let why='';try{why=(await r.json()).error.status}catch(e){}throw{status:why==='INVALID_ARGUMENT'||why==='PERMISSION_DENIED'?401:r.status}}
-    const j=await r.json();
-    out=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join(' ');
-  }else{
-    r=await fetch('https://api.groq.com/openai/v1/chat/completions',{
-      method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.key},
-      body:JSON.stringify({model:'llama-3.3-70b-versatile',max_tokens:300,
-        messages:[{role:'system',content:system},...hist]})});
-    if(!r.ok)throw{status:r.status};
-    const j=await r.json();
-    out=j.choices?.[0]?.message?.content||'';
-  }
-  out=out.trim();
-  hist.push({role:'assistant',content:out||'[happy] Okay!'});saveHist();
-  let m='happy';
-  out=out.replace(/\[(\w+)\]/,(_,x)=>{if(MOODS.includes(x))m=x;return''});
-  out=out.replace(/\[timer:(\d+)\]/,(_,x)=>{setTimer(+x);return''}).replace(/[*#_`]/g,'').trim();
-  return[m,out||'Okay!'];
+    let k;
+    while((k=buf.search(/[.!?]+["')]*\s/))>=0){
+      const end=buf.slice(k).match(/^[.!?]+["')]*\s/)[0].length+k;
+      onSentence(clean(buf.slice(0,end)));buf=buf.slice(end);
+    }
+  };
+  const clean=t=>t.replace(/\[[^\]]*\]/g,'').replace(/[*#_`]/g,'').trim();
+  try{
+    if(S.prov==='gemini'){
+      const r=await geminiStream(system);
+      for await(const data of sse(r)){
+        let j;try{j=JSON.parse(data)}catch(e){continue}
+        const t=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+        if(t)feed(t);
+      }
+    }else{
+      const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+        method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.key},
+        body:JSON.stringify({model:'llama-3.3-70b-versatile',max_tokens:300,stream:true,
+          messages:[{role:'system',content:system},...hist]})});
+      if(!r.ok)throw{status:r.status};
+      for await(const data of sse(r)){
+        if(data==='[DONE]')break;
+        let j;try{j=JSON.parse(data)}catch(e){continue}
+        const t=j.choices?.[0]?.delta?.content;if(t)feed(t);
+      }
+    }
+  }catch(e){hist.pop();throw e}
+  if(!started)onStart('happy');
+  if(clean(buf))onSentence(clean(buf));
+  hist.push({role:'assistant',content:full.trim()||'[happy] Okay!'});saveHist();
 }
 async function handle(text){
   stopWake();busy=true;wake();caption('"'+text+'"');
-  let res=local(text);
-  if(!res){
+  const res=local(text);
+  if(res){setMood(res[0]);await speak(res[1])}
+  else{
     setMood('thinking');look(4,-3);
-    try{res=await ask(text)}
-    catch(e){
+    spBegin();let said=false;
+    try{
+      await ask(text,m=>{setMood(m);look(0,0)},t=>{said=true;spAdd(t)});
+    }catch(e){
       console.error(e);
-      const st=e&&e.status;
-      if(hist.length&&hist[hist.length-1].role==='user')hist.pop();
-      res=['sad',st===401||st===403||st===400?'My API key looks wrong. Check it in settings.':st===429?"I'm talking too much. Give me a minute.":!navigator.onLine?"I'm offline right now.":'Something went wrong with my brain. Try again.'];
+      const st=e&&e.status;setMood('sad');look(0,0);
+      spAdd(st===401||st===400?'My API key looks wrong. Check it in settings.':st===429?"I'm talking too much. Give me a minute.":!navigator.onLine?"I'm offline right now.":'Something went wrong with my brain. Try again.');said=true;
     }
-    look(0,0);
+    if(!said)spAdd('Okay!');
+    await spEnd();
   }
-  setMood(res[0]);
-  await speak(res[1]);
   setMood('');busy=false;last=Date.now();
-  if(S.wake&&!asleep)setTimeout(()=>listen(true),250);else startWake();
+  if(S.wake&&S.mode==='wake'&&!asleepByUser)setTimeout(()=>listen(true),300);else setTimeout(startWake,350);
 }
 
 /* ---------- touch: tap = talk, double tap = tickle, drag = look, hold = settings ---------- */
@@ -472,6 +536,7 @@ face.addEventListener('contextmenu',e=>e.preventDefault());
 $('#cols').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.eye=c;save();apply()}});
 $('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
 $('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
+$('#bMode').onclick=()=>{S.mode=S.mode==='wake'?'chat':'wake';save();apply();startWake()};
 $('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else stopWake()};
 $('#bFull').onclick=goFull;
 let sampleEl;

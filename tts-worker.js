@@ -11,8 +11,10 @@ function load(){
   }
   return ttsP;
 }
-onmessage=async e=>{
-  const {id,text,voice,speed}=e.data;
+let queue=Promise.resolve();
+onmessage=e=>{queue=queue.then(()=>job(e.data))};
+async function job(d){
+  const {id,text,voice,speed}=d;
   try{
     const tts=await load();
     if(!text){postMessage({type:'done',id});return}
