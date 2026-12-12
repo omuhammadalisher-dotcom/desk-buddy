@@ -55,8 +55,15 @@ body.asleep #zz{animation:zz 2.4s infinite}
 @keyframes zz{0%{opacity:0;transform:translate(0,0)}40%{opacity:1}100%{opacity:0;transform:translate(4vmin,-8vmin)}}
 #clock{position:absolute;bottom:6vmin;font-size:6vmin;font-weight:600;opacity:.5;font-variant-numeric:tabular-nums}
 body.noclock #clock{display:none}
-#say{position:absolute;top:5vmin;left:6vmin;right:6vmin;text-align:center;font-size:clamp(15px,4vmin,26px);opacity:0;transition:opacity .3s;color:#fff}
-#say.on{opacity:.85}
+#say{position:absolute;top:4vmin;left:50%;max-width:min(78vw,640px);transform:translate(-50%,-8px) scale(.96);padding:.55em 1em;border-radius:1.1em;background:rgba(255,255,255,.1);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);text-align:center;font-size:clamp(15px,3.6vmin,24px);line-height:1.35;color:#fff;opacity:0;transition:opacity .35s,transform .35s cubic-bezier(.2,.9,.3,1.3);pointer-events:none;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#say.on{opacity:.95;transform:translate(-50%,0) scale(1)}
+#you{position:absolute;bottom:14vmin;left:50%;max-width:min(70vw,560px);transform:translate(-50%,8px);padding:.45em .95em;border-radius:1.1em 1.1em .3em 1.1em;background:var(--eye);color:#111;font-size:clamp(14px,3.2vmin,21px);line-height:1.3;opacity:0;transition:opacity .3s,transform .3s cubic-bezier(.2,.9,.3,1.3);pointer-events:none;text-align:left;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#you.on{opacity:.9;transform:translate(-50%,0)}
+#you .dots{display:inline-flex;gap:.25em;vertical-align:middle}
+#you .dots i{width:.42em;height:.42em;border-radius:50%;background:#111;opacity:.35;animation:dot 1s infinite}
+#you .dots i:nth-child(2){animation-delay:.15s}#you .dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:.8;transform:translateY(-.15em)}}
+body.nowords #say,body.nowords #you{display:none}
 #timer{position:absolute;top:5vmin;right:5vmin;font-size:5vmin;font-weight:700;font-variant-numeric:tabular-nums}
 #gate{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:var(--bg);text-align:center;padding:24px;z-index:5}
 #gate b{font-size:28px}#gate span{opacity:.7;max-width:30em}
@@ -101,6 +108,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <div id="mouth"></div>
   </div>
   <div id="say"></div>
+  <div id="you"></div>
   <div id="timer"></div>
   <div id="dlbadge"></div>
   <div id="ear" title="Listening"></div>
@@ -108,13 +116,14 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v18</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v19</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v18</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v19</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
     <button id="bClock">Clock</button>
+    <button id="bWords">Speech bubbles</button>
     <button id="bSound">Beeps</button>
     <button id="bWake">Always listening</button>
     <button id="bMode">Need "Hey buddy" first</button>
@@ -134,6 +143,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     <option value="ja-JP">Japanese</option>
     <option value="auto">Same as my phone</option>
   </select>
+  <label>Wait for me to finish talking <select id="patience"><option value="quick">Quick</option><option value="normal">Normal (I pause a bit)</option><option value="patient">Patient (I pause a lot)</option></select></label>
   <h3>Brain</h3>
   <select id="prov">
     <option value="gemini">Google Gemini (free)</option>
@@ -142,6 +152,11 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <input id="key" type="password" autocomplete="off" placeholder="Paste your free API key">
   <input id="name" placeholder="What should I call you?">
   <p>Get a free key at aistudio.google.com/apikey (or console.groq.com/keys). I spot which one it is by myself. Your key stays on this phone only. Without a key I still do time, date, timers and moods.</p>
+  <h3>Weather and eyes</h3>
+  <input id="city" autocomplete="off" placeholder="My city, for weather (e.g. Tokyo)">
+  <div class="row"><button id="bEyes">Eyes that see you (camera)</button></div>
+  <p>The camera only spots where your face is so I can look at you and say hi. Video never leaves the phone and nothing is saved.</p>
+  <video id="cam" playsinline muted hidden></video>
   <h3>Notion</h3>
   <input id="nurl" autocomplete="off" placeholder="Paste your Notion bridge web app URL">
   <div class="row"><input id="nsec" readonly style="flex:1;min-width:0"><button id="ncopy">Copy secret</button></div>
@@ -156,12 +171,12 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v18';
+const VER='v19';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
 const ALL=[...MOODS,'listening'];
-let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat',lang:'en-US',nurl:'',nsec:''};
+let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat',lang:'en-US',nurl:'',nsec:'',city:'',geo:null,eyes:false,words:true,patience:'normal'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('buddy2')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('buddy2',JSON.stringify(S))}catch(e){}};
 if((S.ver||0)<4){S.wake=true;S.mode='chat';S.ver=4;save()}
@@ -210,6 +225,79 @@ async function notion(action,args){
   if(j.error)throw new Error(j.error);
   return j;
 }
+/* ---------- weather (Open-Meteo: free, no key) ---------- */
+let wx=null,wxAt=0;
+const WX={0:'clear',1:'mostly clear',2:'partly cloudy',3:'cloudy',45:'foggy',48:'foggy',51:'light drizzle',53:'drizzle',55:'heavy drizzle',61:'light rain',63:'rain',65:'heavy rain',66:'freezing rain',67:'freezing rain',71:'light snow',73:'snow',75:'heavy snow',77:'snow grains',80:'rain showers',81:'rain showers',82:'heavy showers',85:'snow showers',86:'snow showers',95:'thunderstorms',96:'thunderstorms with hail',99:'thunderstorms with hail'};
+async function weather(){
+  if(wx&&Date.now()-wxAt<18e5)return wx;
+  try{
+    if(!S.geo&&S.city){
+      const g=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name='+encodeURIComponent(S.city))).json();
+      const r=g.results&&g.results[0];if(r){S.geo={lat:r.latitude,lon:r.longitude,name:r.name};save()}
+    }
+    if(!S.geo)return null;
+    const u=`https://api.open-meteo.com/v1/forecast?latitude=${S.geo.lat}&longitude=${S.geo.lon}&current=temperature_2m,apparent_temperature,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&hourly=precipitation_probability&forecast_days=2&timezone=auto`;
+    const j=await (await fetch(u)).json();
+    const c=j.current,d=j.daily;
+    wx=`${S.geo.name} now: ${Math.round(c.temperature_2m)}°C (feels ${Math.round(c.apparent_temperature)}°C), ${WX[c.weather_code]||'mixed'}. Today: ${WX[d.weather_code[0]]||'mixed'}, ${Math.round(d.temperature_2m_min[0])} to ${Math.round(d.temperature_2m_max[0])}°C, rain chance ${d.precipitation_probability_max[0]}%. Tomorrow: ${WX[d.weather_code[1]]||'mixed'}, ${Math.round(d.temperature_2m_min[1])} to ${Math.round(d.temperature_2m_max[1])}°C, rain chance ${d.precipitation_probability_max[1]}%.`;
+    wxAt=Date.now();log('weather ok');return wx;
+  }catch(e){log('weather failed',e.message);return wx}
+}
+/* ---------- morning briefing ---------- */
+async function briefing(){
+  if(busy)return;
+  busy=true;await stopWake();wake();setMood('happy');
+  await Promise.all([weather(),refreshNotionIndex()]);
+  if(!S.key){
+    const h=new Date().getHours(),open=MEM.todos.filter(t=>!t.done);
+    await speak(`${h<12?'Good morning':h<18?'Hi':'Good evening'}${S.name?', '+S.name:''}! ${wx?wx.split('. Today')[0].replace(' now:',' is')+'.':''} ${open.length?`You have ${open.length} thing${open.length>1?'s':''} on your list.`:''}`);
+  }else{
+    spBegin();let said=false;
+    try{
+      let tools=await ask('(Automatic message, not said by the user: they just woke you for the first time today. Give a short spoken morning briefing: greet them by name if you know it, the weather and whether they need an umbrella or jacket, today\'s plan or open to-dos, anything useful from their Notion Buddy page if you know it, then ask what they want to focus on today. Four sentences at most.)',m=>{setMood(m)},t=>{said=true;spAdd(t)});
+      if(tools&&tools.length)await runTools(tools.filter(t=>t[0]==='save'));
+    }catch(e){spAdd('Good morning! Ready for today?')}
+    if(!said)spAdd('Good morning! Ready for today?');
+    await spEnd();
+  }
+  setMood('');busy=false;last=Date.now();setTimeout(startWake,350);
+}
+/* ---------- eyes that see you: on-device face tracking ---------- */
+let eyesOn=false,faceDet=null,camStream=null,eyesT=null,faceSeen=false,lastFace=0,absentSince=Date.now();
+async function startEyes(){
+  if(eyesOn)return;eyesOn=true;
+  try{
+    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:320},height:{ideal:240},frameRate:{ideal:10}},audio:false});
+    const v=$('#cam');v.srcObject=camStream;await v.play();
+    if(!faceDet){
+      const {FilesetResolver,FaceDetector}=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs');
+      const fs=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm');
+      faceDet=await FaceDetector.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',delegate:'CPU'},runningMode:'VIDEO',minDetectionConfidence:.6});
+    }
+    log('eyes on');
+    eyesT=setInterval(()=>eyesTick(v),280);
+  }catch(e){log('camera failed:',e.message);eyesOn=false;S.eyes=false;save();apply();caption("I couldn't open the camera.",2500)}
+}
+function stopEyes(){eyesOn=false;clearInterval(eyesT);if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;faceSeen=false}
+function eyesTick(v){
+  if(!faceDet||v.readyState<2||document.hidden)return;
+  let r;try{r=faceDet.detectForVideo(v,performance.now())}catch(e){return}
+  const f=r.detections&&r.detections[0];
+  if(f){
+    const b=f.boundingBox,x=(b.originX+b.width/2)/v.videoWidth,y=(b.originY+b.height/2)/v.videoHeight;
+    const was=faceSeen;faceSeen=true;lastFace=Date.now();
+    if(!dragging)look((0.5-x)*16,(y-0.45)*12);
+    if(!was){
+      const away=Date.now()-absentSince;
+      if(away>3*60e3&&!busy&&!listening){
+        if(asleep)wake();
+        if(MEM.greeted!==today()&&S.key){MEM.greeted=today();saveMem();briefing()}
+        else{const hi=['Welcome back!','Hey, you are back!','Hi again!','There you are!'];busy=true;stopWake().then(()=>{setMood('happy');beep(SND.happy);return speak(hi[Math.floor(Math.random()*hi.length)])}).then(()=>{setMood('');busy=false;startWake()})}
+      }
+    }
+    last=Date.now();
+  }else if(faceSeen&&Date.now()-lastFace>4000){faceSeen=false;absentSince=lastFace;look(0,0)}
+}
 let notionIndex=null,notionIndexAt=0;
 async function refreshNotionIndex(){
   if(!S.nurl||Date.now()-notionIndexAt<6e5)return;
@@ -234,11 +322,11 @@ let mood='',moodT,last=Date.now(),asleep=false,ac,busy=false,listening=false;
 function apply(){
   document.documentElement.style.setProperty('--eye',S.eye);
   B.classList.toggle('noclock',!S.clock);
-  $('#bClock').classList.toggle('on',S.clock);
+  $('#bClock').classList.toggle('on',S.clock);$('#bWords').classList.toggle('on',S.words);document.body.classList.toggle('nowords',!S.words);$('#patience').value=S.patience;
   $('#bSound').classList.toggle('on',S.sound);
   $('#bWake').classList.toggle('on',S.wake);$('#bMode').classList.toggle('on',S.mode==='wake');
   $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
-  $('#key').value=S.key;$('#nurl').value=S.nurl;$('#nsec').value=S.nsec;$('#lang').value=S.lang;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;
+  $('#key').value=S.key;$('#city').value=S.city;$('#bEyes').classList.toggle('on',S.eyes);$('#nurl').value=S.nurl;$('#nsec').value=S.nsec;$('#lang').value=S.lang;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;
 }
 $('#moods').innerHTML=MOODS.map(m=>`<button data-m="${m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('');
 function setMood(m,ms){
@@ -257,6 +345,9 @@ function look(x,y){eyes.style.transform=`translate(${x}vmin,${y}vmin)`}
 let sayT;
 const LOG=[];let t0Log=Date.now();
 function log(...a){const line=((Date.now()-t0Log)/1000).toFixed(1)+'s '+a.join(' ');LOG.push(line);if(LOG.length>9)LOG.shift();const d=$('#dbg');if(d&&!d.hidden)d.textContent=LOG.join('\n');console.log('[buddy]',line)}
+let youT;
+function youSay(t,ms){const el=$('#you');if(t===null){el.innerHTML='<span class="dots"><i></i><i></i><i></i></span>'}else el.textContent=t;el.classList.add('on');clearTimeout(youT);if(ms)youT=setTimeout(()=>el.classList.remove('on'),ms)}
+function youHide(d){clearTimeout(youT);youT=setTimeout(()=>$('#you').classList.remove('on'),d||0)}
 function caption(t,ms){const el=$('#say');el.textContent=t;el.classList.add('on');clearTimeout(sayT);if(ms)sayT=setTimeout(()=>el.classList.remove('on'),ms)}
 
 /* ---------- beeps ---------- */
@@ -287,8 +378,8 @@ function wake(){
       if(idle>90&&!mood)setMood('sleepy');
       if(Math.random()<.7)blink();
       if(Math.random()<.15)setTimeout(blink,250);
-      if(!dragging&&Math.random()<.35)look((Math.random()*2-1)*5,(Math.random()*2-1)*2.5);
-      else if(!dragging&&Math.random()<.4)look(0,0);
+      if(!dragging&&!faceSeen&&Math.random()<.35)look((Math.random()*2-1)*5,(Math.random()*2-1)*2.5);
+      else if(!dragging&&!faceSeen&&Math.random()<.4)look(0,0);
       if(!mood&&Math.random()<.04)setMood(Math.random()<.5?'happy':'wow',1500);
     }
   }
@@ -446,16 +537,16 @@ function listen(quiet){
   if(listening||busy)return;
   stopWake();
   stopTalking();
-  listening=true;setMood('listening');if(!quiet)beep(SND.listen);caption(quiet?'...':'Listening...');
+  listening=true;setMood('listening');if(!quiet)beep(SND.listen);youSay(null);
   rec=new SR();rec.lang=recLang();rec.interimResults=true;rec.maxAlternatives=1;
   rec.onaudiostart=()=>ear(true);
   let final='',heard=false;
-  rec.onresult=e=>{let t='';heard=true;for(const r of e.results){t+=r[0].transcript;if(r.isFinal)final=t}caption(t)};
+  rec.onresult=e=>{let t='';heard=true;for(const r of e.results){t+=r[0].transcript;if(r.isFinal)final=t}youSay(t)};
   rec.onerror=e=>{if(e.error==='not-allowed'){S.wake=false;save();apply();speak('I need microphone permission. Tap allow when Chrome asks.')}};
   rec.onend=()=>{
     ear(false);listening=false;setMood('');
     if(final.trim())handle(final.replace(WAKE,'').trim()||'hello');
-    else{$('#say').classList.remove('on');startWake()}
+    else{youHide();startWake()}
   };
   try{rec.start()}catch(e){listening=false;setMood('');startWake()}
 }
@@ -466,6 +557,20 @@ const ANDROID=/Android/i.test(navigator.userAgent);
 const FILLER=/^(um+|uh+|hm+|mm+|ah+|oh+|er+|huh|the|a|and|so)$/i;
 let wakeFails=0,releasing=Promise.resolve();
 function ear(on){$('#ear').classList.toggle('on',on)}
+/* patience: after you stop, wait a moment in case you carry on ("hey there... [pause] ...what's the weather") */
+let heardSoFar='',heardT;
+const TAIL=/\b(and|but|so|or|because|like|um+|uh+|the|a|to|of|with|my|is|then|also|actually|okay|ok|hey|hi|hello|well|wait)$/i;
+function armHeard(){
+  clearTimeout(heardT);
+  const base={quick:900,normal:1700,patient:2800}[S.patience]||1700;
+  const words=heardSoFar.split(/\s+/).length;
+  const ms=base+(TAIL.test(heardSoFar.trim())||words<=3?1200:0);
+  heardT=setTimeout(()=>{
+    const t=heardSoFar.trim();heardSoFar='';
+    if(!t||busy)return;
+    releasing=stopWake();setMood('');handle(t.replace(WAKE,'').trim()||t);
+  },ms);
+}
 function startWake(){
   if(!S.wake||!SR||listening||busy||document.hidden)return;
   if(wakeRec)return;
@@ -484,15 +589,17 @@ function startWake(){
         if(!m)continue;
         if(!armed){armed=true;asleepByUser=false;wake();setMood('wow');look(0,0);beep(SND.listen)}
         const rest=t.slice(m.index+m[0].length).replace(/^[\s,.!?]+/,'');
-        if(rest)caption(rest);
+        if(rest)youSay(rest);
         if(res.isFinal){done=true;log('heard (wake):',t.slice(0,40));releasing=stopWake();setMood('');if(rest.split(/\s+/).length>=2)handle(rest);else releasing.then(()=>listen(true));return}
       }else{
         if(!armed){armed=true;wake();setMood('listening')}
-        caption(t);
+        clearTimeout(heardT);
+        youSay((heardSoFar?heardSoFar+' ':'')+t);
         if(!res.isFinal)continue;
         const words=t.split(/\s+/).filter(Boolean);
-        if(words.length===1&&FILLER.test(words[0])){log('ignored:',t);armed=false;setMood('');$('#say').classList.remove('on');continue}
-        done=true;releasing=stopWake();setMood('');handle(t.replace(WAKE,'').trim()||t);return;
+        if(!heardSoFar&&words.length===1&&FILLER.test(words[0])){log('ignored:',t);armed=false;setMood('');youHide();continue}
+        heardSoFar=(heardSoFar?heardSoFar+' ':'')+t;
+        armHeard();
       }
     }
   };
@@ -506,9 +613,9 @@ function startWake(){
     wakeRec=null;
     if(done)return;
     if(armed&&needWake()&&!listening&&!busy){setMood('');listen(true);return}
-    if(armed&&mood==='listening'){setMood('');$('#say').classList.remove('on')}
+    if(armed&&mood==='listening'&&!heardSoFar){setMood('');youHide()}
     if(Date.now()-started<1000)wakeFails++;else wakeFails=0;
-    setTimeout(startWake,wakeFails>8?1500:wakeFails>3?600:120);
+    setTimeout(startWake,heardSoFar?0:wakeFails>8?1500:wakeFails>3?600:120);
   };
   try{r.start()}catch(e){wakeRec=null;log('mic start failed');setTimeout(startWake,800)}
 }
@@ -533,6 +640,7 @@ function local(t){
   let m=s.match(/(?:timer|remind me).*?(\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*(second|sec|minute|min|hour)/);
   if(m){const n=+m[1]||NUM[m[1]]||1,u=m[2][0]==='s'?1:m[2][0]==='m'?60:3600;setTimer(n*u);return['happy',`Okay, timer set for ${n} ${m[2].replace(/^sec$/,'second').replace(/^min$/,'minute')}${n>1?'s':''}.`]}
   if(/(cancel|stop) (the )?timer/.test(s)){clearInterval(timerI);$('#timer').textContent='';return['happy','Timer cancelled.']}
+  if(/^(good morning|morning briefing|briefing|brief me|what'?s my day( look like)?)\b/.test(s)){setTimeout(()=>{busy=false;briefing()},0);return['happy','']}
   if(/go to sleep|good ?night|stop listening|be quiet/.test(s)){asleepByUser=true;setTimeout(()=>{asleep=true;B.classList.add('asleep');beep(SND.sleep)},2200);return['sleepy','Okay, sleeping. Say hey buddy to wake me.']}
   for(const c of [['blue',0],['green',1],['yellow',2],['pink',3],['orange',4],['white',5]])
     if(new RegExp(`(turn|go|change|eyes).*${c[0]}`).test(s)){S.eye=COLS[c[1]];save();apply();return['happy',`Ooh, ${c[0]}!`]}
@@ -579,7 +687,7 @@ async function ask(text,onStart,onSentence){
   const d=new Date();
   const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so keep replies short: usually one to three short sentences, and make the first sentence very short. Give longer answers only when they ask for detail. No lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful. The user's words come from speech recognition, so guess sensibly if a word looks wrong. Reply in the language the user speaks.
 Start every reply with exactly one mood tag in square brackets, chosen from: [happy] [sad] [angry] [wow] [sleepy] [love] [thinking]. If the user asks for a timer or reminder, add a tag like [timer:300] with the seconds right after the mood tag.
-It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.`+memPrompt();
+It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.${wx?'\nWeather: '+wx:S.city?'':'\nWeather: unknown, the user has not set a city in settings yet.'}`+memPrompt();
   if(text!==null)hist.push({role:'user',content:text});
   let full='',buf='',started=false;const tools=[];
   const feed=piece=>{
@@ -638,9 +746,11 @@ async function runTools(tools){
   return outs.filter(Boolean);
 }
 async function handle(text){
-  busy=true;const released=Promise.all([releasing,stopWake()]);wake();caption('"'+text+'"');t0Log=Date.now();log('heard:',text.slice(0,40));
+  clearTimeout(heardT);heardSoFar='';
+  busy=true;const released=Promise.all([releasing,stopWake()]);wake();youSay(text);youHide(2500);t0Log=Date.now();log('heard:',text.slice(0,40));
   await released;await new Promise(r=>setTimeout(r,250));await audioReady();
   refreshNotionIndex();
+  if(/weather|rain|umbrella|jacket|cold|hot|temperature|snow|sunny/i.test(text))await weather();else weather();
   const res=local(text);
   if(res){setMood(res[0]);await speak(res[1])}
   else{
@@ -694,10 +804,14 @@ face.addEventListener('contextmenu',e=>e.preventDefault());
 /* ---------- settings ---------- */
 $('#cols').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){S.eye=c;save();apply()}});
 $('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
+$('#bWords').onclick=()=>{S.words=!S.words;save();apply()};
+$('#patience').onchange=e=>{S.patience=e.target.value;save()};
 $('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
 $('#bMode').onclick=()=>{S.mode=S.mode==='wake'?'chat':'wake';save();apply();startWake()};
 $('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else stopWake()};
 $('#bFull').onclick=goFull;
+$('#city').onchange=e=>{S.city=e.target.value.trim();S.geo=null;wx=null;save();weather().then(w=>caption(w?w.split('. Today')[0]:"I couldn't find that city.",3000))};
+$('#bEyes').onclick=()=>{S.eyes=!S.eyes;save();apply();if(S.eyes)startEyes();else stopEyes()};
 $('#nurl').onchange=e=>{S.nurl=e.target.value.trim();save()};
 $('#ncopy').onclick=async()=>{try{await navigator.clipboard.writeText(S.nsec);$('#ncopy').textContent='Copied!'}catch(e){$('#nsec').select()}setTimeout(()=>$('#ncopy').textContent='Copy secret',1500)};
 $('#ntest').onclick=async()=>{$('#nstat').textContent='Checking...';try{const j=await notion('ping',{});$('#nstat').textContent=`Connected as ${j.bot}. Buddy page: ${j.buddyPage||'not set'}.`;speak("Yay, I'm connected to your Notion!")}catch(e){$('#nstat').textContent='Not working: '+e.message}};
@@ -745,8 +859,9 @@ $('#gate').addEventListener('click',()=>{
   try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
   goFull();keepAwake();
   if(S.v.startsWith('k:'))ttsWorker().postMessage({id:0,text:''});
-  if(MEM.greeted!==today()&&S.key){MEM.greeted=today();saveMem();const h=new Date().getHours();
-    setTimeout(()=>{if(!busy&&!listening){busy=true;stopWake();setMood('happy');speak(`${h<12?'Good morning':h<18?'Hi':'Good evening'}${S.name?', '+S.name:''}! Want to plan your day together?`).then(()=>{setMood('');busy=false;startWake()})}},1500)}
+  weather();if(S.eyes)startEyes();
+  if(MEM.greeted!==today()&&(S.key||S.city)&&!S.eyes){MEM.greeted=today();saveMem();
+    setTimeout(()=>{if(!busy&&!listening)briefing()},1500)}
   refreshNotionIndex();
   history.replaceState({base:1},'');history.pushState({face:1},'');
   $('#gate').remove();last=Date.now();setMood('happy',1400);beep(SND.wake);
