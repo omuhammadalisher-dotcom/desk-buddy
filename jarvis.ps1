@@ -151,6 +151,22 @@ function Run($a, $arg, $n, $confirmed) {
       Start-Process $u; return "opened $u"
     }
     'search' { Start-Process ('https://www.google.com/search?q=' + [uri]::EscapeDataString($arg)); return "searched for $arg" }
+    'youtube_play' {
+      # Reads YouTube's normal search page (like a browser would), takes the first video, and opens it.
+      $q = ($arg + '').Trim(); if (-not $q) { return 'what should I play?' }
+      $u = 'https://www.youtube.com/results?sp=EgIQAQ%253D%253D&search_query=' + [uri]::EscapeDataString($q)
+      try {
+        $html = (Invoke-WebRequest -UseBasicParsing -Uri $u -Headers @{ 'Accept-Language' = 'en-US,en;q=0.9' } -UserAgent 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' -TimeoutSec 6).Content
+        $mm = [regex]::Match($html, '"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})"')
+        if (-not $mm.Success) { $mm = [regex]::Match($html, '"videoId":"([A-Za-z0-9_-]{11})"') }
+        if ($mm.Success) {
+          $tm = [regex]::Match($html.Substring($mm.Index), '"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"')
+          Start-Process ('https://www.youtube.com/watch?v=' + $mm.Groups[1].Value)
+          if ($tm.Success) { return 'playing: ' + ($tm.Groups[1].Value -replace '\\u0026', '&' -replace '\\"', '"') } else { return 'playing the first result' }
+        }
+      } catch { }
+      Start-Process $u; return 'could not pick a video, so I opened the search results instead'
+    }
     'youtube' { Start-Process ('https://www.youtube.com/results?search_query=' + [uri]::EscapeDataString($arg)); return "searched YouTube for $arg" }
     'coding_setup' {
       $ok = Open-First $apps['vs code']
