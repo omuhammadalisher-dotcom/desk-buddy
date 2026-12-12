@@ -156,7 +156,9 @@ function Run($a, $arg, $n, $confirmed) {
       $q = ($arg + '').Trim(); if (-not $q) { return 'what should I play?' }
       $u = 'https://www.youtube.com/results?sp=EgIQAQ%253D%253D&search_query=' + [uri]::EscapeDataString($q)
       try {
-        $html = (Invoke-WebRequest -UseBasicParsing -Uri $u -Headers @{ 'Accept-Language' = 'en-US,en;q=0.9' } -UserAgent 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' -TimeoutSec 6).Content
+        $wc = New-Object System.Net.WebClient; $wc.Encoding = [Text.Encoding]::UTF8
+        $wc.Headers.Add('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'); $wc.Headers.Add('Accept-Language', 'en-US,en;q=0.9')
+        $html = $wc.DownloadString($u); $wc.Dispose()
         $mm = [regex]::Match($html, '"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})"')
         if (-not $mm.Success) { $mm = [regex]::Match($html, '"videoId":"([A-Za-z0-9_-]{11})"') }
         if ($mm.Success) {
@@ -202,6 +204,9 @@ function Run($a, $arg, $n, $confirmed) {
     default { return "unknown action $a" }
   }
 }
+function Ack($id) {
+  try { Invoke-RestMethod -Method Post -Uri "https://ntfy.sh/$topic-r" -Body (@{ id = $id; ack = 1 } | ConvertTo-Json -Compress) -ContentType 'text/plain' | Out-Null } catch { }
+}
 function Reply($id, $ok, $msg) {
   try { Invoke-RestMethod -Method Post -Uri "https://ntfy.sh/$topic-r" -Body (@{ id = $id; ok = $ok; msg = $msg } | ConvertTo-Json -Compress) -ContentType 'text/plain' | Out-Null } catch { Say "reply failed: $($_.Exception.Message)" 'Yellow' }
 }
@@ -226,6 +231,8 @@ while ($true) {
       $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
       if ([math]::Abs($now - [double]$m.t) -gt 120000) { Say 'ignored an old message' 'Yellow'; continue }
       if (-not $seen.Add([string]$m.id)) { continue }
+      # slow jobs: tell the phone straight away that the command arrived
+      if ($m.a -in @('youtube_play', 'recent_projects', 'open_project', 'close_apps', 'coding_setup')) { Ack $m.id }
       $out = ''
       try { $out = Run $m.a $m.arg ([int]$m.n) $conf } catch { $out = "failed: $($_.Exception.Message)" }
       Say "$($m.a) $($m.arg) -> $out" 'Cyan'

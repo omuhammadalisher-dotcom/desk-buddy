@@ -188,9 +188,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v46</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v47</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v46</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v47</small></h2>
   <h3>Theme</h3>
   <div class="row" id="themes"></div>
   <h3>Eye colour</h3>
@@ -265,7 +265,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v46';
+const VER='v47';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -485,13 +485,28 @@ async function jarvis(a,arg,n,c){
   const id=Math.random().toString(36).slice(2,10),t=Date.now();arg=arg?String(arg):'';
   const msg={id,a,arg,t,c:!!c};if(n!=null&&n!=='')msg.n=Math.round(+n)||1;
   msg.sig=hex(await crypto.subtle.sign('HMAC',key,enc.encode(`${id}|${a}|${arg}|${msg.n??''}|${t}|${c?1:0}`)));
+  jStream(topic);
   return new Promise(res=>{
-    let done=false;const es=new EventSource(`https://ntfy.sh/${topic}-r/sse?since=${Math.floor(t/1000)-2}`);
-    const fin=r=>{if(done)return;done=true;es.close();clearTimeout(to);log('jarvis:',a,arg,'->',r.msg.slice(0,40));res(r)};
-    const to=setTimeout(()=>fin({ok:false,msg:"Your PC didn't answer. It may be off or asleep, or the Jarvis window isn't running."}),9000);
-    es.onmessage=async e=>{try{const ev=JSON.parse(e.data);if(ev.event!=='message')return;const r=JSON.parse(ev.message);if(r.id!==id)return;fin({ok:!!r.ok,msg:String(r.msg||'done')})}catch(err){}};
-    fetch(`https://ntfy.sh/${topic}`,{method:'POST',body:JSON.stringify(msg)}).catch(()=>fin({ok:false,msg:"I couldn't reach the internet relay."}));
+    let done=false,acked=false;
+    const fin=r=>{if(done)return;done=true;jPend.delete(id);clearTimeout(to);log('jarvis:',a,arg,'->',r.msg.slice(0,40));res(r)};
+    /* no word at all: say it was sent, never that it failed (the PC may still have done it) */
+    let to=setTimeout(()=>fin({ok:false,unknown:true,msg:"I sent it, but the PC didn't confirm in time. It may still have worked (or the PC may be off or asleep). Don't say it failed: say you sent it and ask if it's happening."}),12000);
+    jPend.set(id,r=>{
+      if(r.ack){if(!acked){acked=true;clearTimeout(to);to=setTimeout(()=>fin({ok:true,unknown:true,msg:"The PC got it and was working on it, but hasn't confirmed the end yet. It almost certainly worked: say you sent it and it should be happening."}),25000)}return}
+      fin({ok:!!r.ok,msg:String(r.msg||'done')});
+    });
+    fetch(`https://ntfy.sh/${topic}`,{method:'POST',body:JSON.stringify(msg)}).catch(()=>fin({ok:false,msg:"I couldn't reach the internet relay, so nothing was sent to the PC."}));
   });
+}
+/* one reply channel kept open while Jarvis is in use (closed after 5 quiet minutes, to save battery);
+   "since" replays anything that arrived while it was connecting, so no reply is missed */
+let jES=null,jTopic='',jIdle=null;const jPend=new Map();
+function jStream(topic){
+  clearTimeout(jIdle);jIdle=setTimeout(()=>{if(jES){jES.close();jES=null;log('jarvis: reply channel closed')}},5*60e3);
+  if(jES&&jTopic===topic&&jES.readyState!==2)return;
+  if(jES)jES.close();jTopic=topic;
+  jES=new EventSource(`https://ntfy.sh/${topic}-r/sse?since=${Math.floor(Date.now()/1000)-60}`);
+  jES.onmessage=e=>{try{const ev=JSON.parse(e.data);if(ev.event&&ev.event!=='message')return;const r=JSON.parse(ev.message);const f=jPend.get(r.id);if(f)f(r)}catch(err){}};
 }
 /* ---------- daily rhythm: gentle break, water and evening journal nudges ----------
    "At the desk" comes from the camera eyes (on the phone). If Jarvis is set up, the PC also says which coding apps are open. */
@@ -1285,7 +1300,7 @@ async function onLiveTools(me,tc){
         if(!L.length)result='There are no saved requests for Claude yet.';
         else{const i=a.words?fuzzy(L,a.words,x=>x.t):-1;const it=L[i>=0?i:L.length-1];showClaudeCard(it.t);result=`Showing the card on screen now for: "${it.t}". Tell them to tap it to open Claude with the request ready. It is also listed in settings under My second brain, For Claude${S.nurl?', and on their Notion Buddy page':''}.`}}
       else if(f.name==='dance'){result='Dance mode starts right after your short line. Keep it to a few words.';const w=setInterval(()=>{if(!(ac&&ac.currentTime<playEnd)){clearInterval(w);setTimeout(startDance,500)}},200)}
-      else if(f.name==='pc'){working(true);try{if(a.action==='youtube')lastYT=a.target||'';if(a.action==='youtube_play'&&!a.target)a.target=lastYT;const r=await jarvis(a.action,a.target,a.count,a.confirmed);result=(r.ok?'PC says: ':'Problem: ')+r.msg}finally{working(false)}}
+      else if(f.name==='pc'){working(true);try{if(a.action==='youtube')lastYT=a.target||'';if(a.action==='youtube_play'&&!a.target)a.target=lastYT;const r=await jarvis(a.action,a.target,a.count,a.confirmed);result=(r.unknown?'Not confirmed yet: ':r.ok?'PC says: ':'Problem: ')+r.msg}finally{working(false)}}
       else if(f.name==='set_my_name'){const nm=(a.name||'').trim().slice(0,20);if(nm){setBuddyName(nm);result=`Saved. Your name is now ${nm}. Say it happily.`}else result='No name given.'}
       else if(f.name==='focus_mode'){
         const apps=(S.focusApps||FOCUS_DEF).trim(),mins=Math.max(5,Math.min(240,+a.minutes||25));
@@ -1545,7 +1560,7 @@ $('#tBrk').onclick=()=>{closeSet();setTimeout(()=>nudge('break'),600)};$('#tWate
 setInterval(()=>{if($('#set').classList.contains('open'))renderRhythm()},15e3);
 $('#focusApps').onchange=e=>{S.focusApps=e.target.value.trim()||FOCUS_DEF;save();e.target.value=S.focusApps};
 $('#jcode').onchange=e=>{S.jcode=e.target.value.trim().toUpperCase();save();$('#jtest').click()};
-$('#jtest').onclick=async()=>{$('#jstat').textContent='Calling your PC...';const r=await jarvis('ping');$('#jstat').textContent=r.ok?'Connected: PC is '+r.msg+'. Try saying "open VS Code".':r.msg};
+$('#jtest').onclick=async()=>{$('#jstat').textContent='Calling your PC...';const r=await jarvis('ping');$('#jstat').textContent=r.ok&&!r.unknown?'Connected: PC is '+r.msg+'. Try saying "open VS Code".':r.unknown?'No answer from your PC. Is it on, with the Jarvis window open?':r.msg};
 $('#bAmb').onclick=()=>{S.ambient=S.ambient===false;save();apply()};
 $('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
 $('#claudecard').addEventListener('pointerdown',e=>e.stopPropagation());
