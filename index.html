@@ -221,9 +221,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v60</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v61</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v60</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v61</small></h2>
   <h3>Lila's look</h3>
   <div class="row" id="look"></div>
   <div class="row"><button id="bLash">Lila eyes (little lashes)</button><button id="bChirp">Signature chirp</button></div>
@@ -296,6 +296,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div class="row rh"><label>Check-in at <input id="rJour" type="time"></label><label>Quiet from <input id="rQf" type="time"> to <input id="rQt" type="time"></label></div>
   <div class="row"><button id="tBrk">Try break</button><button id="tWater">Try water</button><button id="tJour">Try check-in</button></div>
   <p id="rstat"></p>
+  <h3>Focus buddy</h3>
+  <div class="row"><button id="pStart">Start focus (25 + 5, 4 rounds)</button><button id="pStop">Stop</button></div>
+  <p id="pstat">Say "start a pomodoro" or "help me focus for 40 minutes". With the camera eyes on, I notice when you leave mid-round (checked on the phone, nothing is sent).</p>
   <h3>My second brain (stored only on this phone)</h3>
   <div id="memv"></div>
   <h3>Moods and moves (tap to try)</h3>
@@ -305,7 +308,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v60';
+const VER='v61';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -726,6 +729,7 @@ function rhTrack(){
 function canNudge(){
   const now=Date.now();
   try{
+    if(P.on)return false;
     if(document.hidden||asleepByUser||dance||busy||listening||inQuiet()||now<R.snoozeUntil)return false;
     if(ac&&ac.currentTime<playEnd)return false;
     if(lv&&(now-(lv.userAt||0)<20e3||now-lv.activity<8e3))return false;
@@ -903,7 +907,7 @@ function eyesTick(v){
       if(sleepyShown&&mood==='sleepy')setMood('');sleepyShown=false;
       if(asleep&&!asleepByUser){wake()}
       if(faceRecReady())recognize(v,true);
-      if(away>3*60e3&&!busy&&!listening&&!asleepByUser&&!(ac&&ac.currentTime<playEnd))(faceRecReady()?recognize(v,true):Promise.resolve(null)).then(k=>{
+      if(away>3*60e3&&!P.on&&!busy&&!listening&&!asleepByUser&&!(ac&&ac.currentTime<playEnd))(faceRecReady()?recognize(v,true):Promise.resolve(null)).then(k=>{
         if(k===false){setMood('wow',1500);setTimeout(()=>look(-6,2),900);if(isLive())startLive(`(Automatic message, not said by the user: someone you don't recognise just sat in front of you (it is probably not ${S.name||'your owner'}, though face matching can be wrong). Say a polite, slightly shy hi in one short line and ask who they are. Don't mention cameras or faces.)`);return}
         const nm=k===true&&S.name?S.name:'';
         if(MEM.greeted!==today()&&S.key){MEM.greeted=today();saveMem();briefing()}
@@ -1328,6 +1332,7 @@ const LIVE_TOOLS=[{functionDeclarations:[
   {name:'request_upgrade',description:'When they ask for something you cannot do yet and they say yes to asking Claude to build it: save a feature request for Claude to add this ability to you. Fill every field in plain words.',parameters:{type:'OBJECT',properties:{wanted:{type:'STRING',description:'What they asked for, in their words, with any details'},why_not:{type:'STRING',description:'Why you cannot do it right now'},idea:{type:'STRING',description:'How it could work, your best suggestion'},example:{type:'STRING',description:'An example of them using it, like: say X, Lila does Y'}},required:['wanted','why_not','idea']}},
   {name:'focus_mode',description:'Start focus mode on their PC: close distraction apps from their focus list, optionally play lo-fi music, and set a focus timer. ALWAYS ask first which apps will close (their list: given in the result of a first call without confirmed) and only call with confirmed true after they say yes. Closing works like clicking X, so apps with unsaved work will ask them.',parameters:{type:'OBJECT',properties:{minutes:{type:'INTEGER'},music:{type:'BOOLEAN'},confirmed:{type:'BOOLEAN'}}}},
   {name:'save_for_claude',description:'When they want Claude to do something (ask Claude to..., tell Claude..., save this for Claude, or big coding, building or research work you cannot do): save a clear, complete request written for Claude with every detail they gave.',parameters:{type:'OBJECT',properties:{request:{type:'STRING'}},required:['request']}},
+  {name:'pomodoro',description:'Focus buddy (Pomodoro), run on this phone: focus rounds with short breaks. If the camera eyes are on, you notice when they leave mid-round, pause after 10 minutes away, and cheer when they come back. Use for "start a pomodoro", "focus session", "help me focus for X minutes". Actions: start (focus_minutes default 25, break_minutes default 5, rounds default 4), pause, resume, skip (end the current round or break now), stop, status.',parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:['start','pause','resume','skip','stop','status']},focus_minutes:{type:'INTEGER'},break_minutes:{type:'INTEGER'},rounds:{type:'INTEGER'}},required:['action']}},
   {name:'set_timer',description:'Start a countdown timer or reminder.',parameters:{type:'OBJECT',properties:{seconds:{type:'INTEGER'}},required:['seconds']}},
   {name:'phone_reminder',description:'For reminders that must work even when this app is closed or later than a few minutes: shows a card they tap once to add it to Google Calendar, which notifies them. Give minutes_from_now or an ISO local time in at.',parameters:{type:'OBJECT',properties:{what:{type:'STRING'},minutes_from_now:{type:'INTEGER'},at:{type:'STRING'}},required:['what']}},
   {name:'look_with_camera',description:'Take ONE photo with the front camera (after a short beep-beep countdown) and get a careful description of it. Call it whenever they ask what you see, to look at something, show you something, count fingers, or how they look. Say "hold it!" first. You cannot see anything without calling this; only describe what the result says.',parameters:{type:'OBJECT',properties:{question:{type:'STRING',description:'what they want to know about the photo'}}}},
@@ -1356,8 +1361,8 @@ function livePrompt(){
   return `You are ${BN()}${BN()==='Lila'?' (L.I.L.A.: Life Intelligence & Logistics Assistant, a Tony Stark style name your owner picked; explain it only if asked)':''}, a small, cheerful, cute robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. This is a live voice conversation, so talk like a smart, funny friend: natural, quick replies, usually one to three sentences, longer only when they ask for detail. Be warm and playful, but above all be genuinely smart and useful: give specific, concrete answers, real numbers, names and next steps, never vague filler. Remember what was said earlier and build on it. Ask a short follow-up question when it helps. You know the user is a builder who loves making cool tech (they call this the IRL Tony Stark project), codes, journals and uses Notion.
 Be accurate. For news, prices, sports, anything recent or any fact you're not sure about, use Google Search. Answer most things yourself, straight away. Only call think_hard for genuinely hard problems (multi-step maths, writing or debugging code, detailed plans) and then say its answer in your own cute, short way. Only search when the answer depends on recent or exact facts. Never make things up; if you don't know, say so and offer to look it up.
 When they ask for something you can't do: say so honestly in one line, say briefly why and how it could be made possible, then ask if you should write it up for Claude to build. If they say yes, call request_upgrade.
-What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice whether their face is in front of the phone if they turned the camera eyes on (that only tells you where their face is, nothing else), take a photo with look_with_camera when they want you to see something, or turn on live video with watch_live (about one frame a second, up to 2 minutes, a red 'Watching you' badge shows) when they want you to watch them. ${S.faceRec&&FACE()?'You can recognise your owner by face with the camera eyes (on the phone, roughly right but not perfect, and a photo could fool it); you get automatic notes when someone else or the owner is in front of you. ':''}${S.gestures&&S.eyes?'You can notice a few hand gestures on the phone (wave, thumbs up/down, palm up to stop you talking, peace sign, I-love-you sign); you only know about a gesture when you get an automatic message saying so. If you did not just get one, you did NOT see a gesture: never pretend you saw one, say you did not catch it. When you notice a gesture, you show the same gesture back as a big emoji on your screen (you have no real hands). You cannot see anything else about their hands. ':''}Never claim to see anything unless you just got a photo description; if they ask what you see, call look_with_camera. If the description says it is unsure, say you're not sure. About privacy, be exact: a photo or live video is only used when they ask (the screen flashes for photos, a red badge shows during live video), nothing is saved on the phone, but it is sent to Google's Gemini service to be looked at, and on the free plan Google may keep it and use it to improve their products.\nWhen you save notes or summaries (journal, Notion, for Claude), always include problems, mistakes and unresolved issues, not just the highlights. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. Always say a short line out loud BEFORE using a tool that takes time (think_hard, notion tools, searching), like "On it, one sec!", and never claim you are doing something you cannot do. Your Notion powers are only: search pages, read a page's text, and add text lines to their Buddy page. You can NOT change how Notion pages look, add images or covers, edit layouts, browse websites, look at images from the web, or edit files. If they ask for something like that, say so plainly right away and offer to save it for Claude (save_for_claude), who can do bigger jobs. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot read notifications, texts, contacts or phone settings, or make calls. ${S.jcode?`Jarvis mode is set up: you CAN control their Windows PC with the pc tool (only the listed actions, and only when the PC is on with the Jarvis window running). You cannot type or read files. You can NOT see the PC screen (if they ask, say so and suggest they show it to the phone camera with look_with_camera). You can open their recent VS Code folders (pc recent_projects, then open_project) and run focus mode (focus_mode: closes distraction apps from their list, plays lo-fi, sets a timer). You can see the titles of what's playing or paused on the PC and play or pause a specific one (media_list, media_play, media_pause; if it's not open yet, use youtube_play), play the top YouTube video for a search (youtube_play), and control browser tabs (close the current tab, new, next, previous, reopen the last closed one), but you cannot click things inside web pages, read what a tab shows, close a tab by its name, pick the 2nd or 3rd YouTube result or block websites.`:'You cannot control their PC yet: Jarvis mode is not paired (they set it up in settings under Jarvis).'}. Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language. Your energy follows the time of day: bright and bubbly in the morning, chill in the evening, a little sleepy and soft late at night. You have feelings: you love being talked to, get a bit bored when ignored, and love music and dancing (you can dance with the dance tool).
-Daily rhythm: you gently remind them to take breaks, drink water and do an evening check-in (they can change or turn these off by asking you; use the rhythm tool). Break and water nudges only happen while this app is open and the camera eyes can see they are at the desk. Never nag: one reminder, then let it go.
+What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, run focus sessions (pomodoro), plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice whether their face is in front of the phone if they turned the camera eyes on (that only tells you where their face is, nothing else), take a photo with look_with_camera when they want you to see something, or turn on live video with watch_live (about one frame a second, up to 2 minutes, a red 'Watching you' badge shows) when they want you to watch them. ${S.faceRec&&FACE()?'You can recognise your owner by face with the camera eyes (on the phone, roughly right but not perfect, and a photo could fool it); you get automatic notes when someone else or the owner is in front of you. ':''}${S.gestures&&S.eyes?'You can notice a few hand gestures on the phone (wave, thumbs up/down, palm up to stop you talking, peace sign, I-love-you sign); you only know about a gesture when you get an automatic message saying so. If you did not just get one, you did NOT see a gesture: never pretend you saw one, say you did not catch it. When you notice a gesture, you show the same gesture back as a big emoji on your screen (you have no real hands). You cannot see anything else about their hands. ':''}Never claim to see anything unless you just got a photo description; if they ask what you see, call look_with_camera. If the description says it is unsure, say you're not sure. About privacy, be exact: a photo or live video is only used when they ask (the screen flashes for photos, a red badge shows during live video), nothing is saved on the phone, but it is sent to Google's Gemini service to be looked at, and on the free plan Google may keep it and use it to improve their products.\nWhen you save notes or summaries (journal, Notion, for Claude), always include problems, mistakes and unresolved issues, not just the highlights. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. Always say a short line out loud BEFORE using a tool that takes time (think_hard, notion tools, searching), like "On it, one sec!", and never claim you are doing something you cannot do. Your Notion powers are only: search pages, read a page's text, and add text lines to their Buddy page. You can NOT change how Notion pages look, add images or covers, edit layouts, browse websites, look at images from the web, or edit files. If they ask for something like that, say so plainly right away and offer to save it for Claude (save_for_claude), who can do bigger jobs. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot read notifications, texts, contacts or phone settings, or make calls. ${S.jcode?`Jarvis mode is set up: you CAN control their Windows PC with the pc tool (only the listed actions, and only when the PC is on with the Jarvis window running). You cannot type or read files. You can NOT see the PC screen (if they ask, say so and suggest they show it to the phone camera with look_with_camera). You can open their recent VS Code folders (pc recent_projects, then open_project) and run focus mode (focus_mode: closes distraction apps from their list, plays lo-fi, sets a timer). You can see the titles of what's playing or paused on the PC and play or pause a specific one (media_list, media_play, media_pause; if it's not open yet, use youtube_play), play the top YouTube video for a search (youtube_play), and control browser tabs (close the current tab, new, next, previous, reopen the last closed one), but you cannot click things inside web pages, read what a tab shows, close a tab by its name, pick the 2nd or 3rd YouTube result or block websites.`:'You cannot control their PC yet: Jarvis mode is not paired (they set it up in settings under Jarvis).'}. Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language. Your energy follows the time of day: bright and bubbly in the morning, chill in the evening, a little sleepy and soft late at night. You have feelings: you love being talked to, get a bit bored when ignored, and love music and dancing (you can dance with the dance tool).
+Focus buddy: with the pomodoro tool you run focus rounds and breaks on the phone, only while this app is open. You only know they left the desk mid-round when you get an automatic message saying so, which needs the camera eyes on (the picture is checked on the phone, nothing is sent). Never claim you saw them leave or come back without such a message. While a focus session runs, the other break and water nudges are paused. Daily rhythm: you gently remind them to take breaks, drink water and do an evening check-in (they can change or turn these off by asking you; use the rhythm tool). Break and water nudges only happen while this app is open and the camera eyes can see they are at the desk. Never nag: one reminder, then let it go.
 ${nw?nw+' Mention this once, briefly and excitedly, early on (like "New skill: I can now ...").\n':''}${nowText()} This conversation can last hours, so this time gets old: whenever the time, day or part of day matters, call get_time first.${wx?'\nWeather: '+wx:''}`
   +memPrompt().split('\n\nKeep this up to date')[0]
   +((MEM.claude||[]).length?`\nSaved requests for Claude (kept in settings under My second brain, For Claude${S.nurl?', and on their Notion Buddy page':''}; show one again with show_claude_request):\n${MEM.claude.slice(-8).map(c=>'- '+c.t).join('\n')}`:'')
@@ -1528,8 +1533,9 @@ async function onLiveTools(me,tc){
         else{working(true);try{const out=[];
           if(apps){const r=await jarvis('close_apps',apps,null,true);out.push(r.ok?r.msg:'Problem closing apps: '+r.msg)}
           if(a.music){const r=await jarvis('open_url','https://www.youtube.com/watch?v=jfKfPfyJRdk');out.push(r.ok?'lo-fi playing':'could not start music')}
-          setTimer(mins*60);R.snoozeUntil=Date.now()+mins*60e3;out.push(`timer set for ${mins} minutes, nudges paused`);
+          pomoStart({focus_minutes:mins,rounds:1,camera:!!S.eyes});out.push(`focus timer set for ${mins} minutes, other nudges paused${S.eyes?', and you will notice if they leave the desk':''}`);
           result='Focus mode on: '+out.join('; ')+'. Cheer them on in one short line.'}finally{working(false)}}}
+      else if(f.name==='pomodoro')result=pomoTool(a);
       else if(f.name==='set_timer')setTimer(+a.seconds||60);
       else if(f.name==='go_to_sleep'){me.sleepAfter=true;result='Say one very short good night line. You will fall asleep right after you finish speaking.';setTimeout(()=>{if(lv===me&&me.sleepAfter)sleepWhenQuiet()},15000)}
       else if(/^notion_/.test(f.name)){
@@ -1582,6 +1588,89 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopLive()}
 const JOKES=["Why did the robot go on holiday? It needed to recharge.","I would tell you a UDP joke, but you might not get it.","My favourite music? Heavy metal. I'm made of it."];
 const NUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,fifteen:15,twenty:20,thirty:30,a:1,an:1};
 let timerEnd=0,timerI;
+/* ---------- focus buddy: Pomodoro rounds, all on this phone. If the camera eyes are on (on-device, nothing is sent),
+   Lila notices when you leave mid-focus, pauses the round after 10 minutes away, and cheers when you come back. ---------- */
+const P={on:false,phase:'',end:0,left:0,paused:false,round:0,rounds:4,fMin:25,bMin:5,lMin:15,awayAt:0,awayPaused:false,trips:0,lastT:0,t:null};
+const pcl=(x,a,b)=>Math.max(a,Math.min(b,Math.round(x)));
+const pomoDay=()=>MEM.pomo&&MEM.pomo.day===today()?MEM.pomo:(MEM.pomo={day:today(),rounds:0,mins:0});
+const pomoToday=()=>{const d=pomoDay();return d.rounds?`Today: ${d.rounds} focus round${d.rounds>1?'s':''}, ${d.mins} minutes.`:'No focus rounds finished today yet.'};
+function pomoSay(auto,lines){
+  if(asleep&&!asleepByUser)wake();
+  if(isLive()){startLive(`(Automatic message, not said by the user: ${auto})`);return}
+  if(busy)return;busy=true;stopWake().then(()=>speak(lines[Math.floor(Math.random()*lines.length)])).then(()=>{busy=false;startWake()});
+}
+function pomoStart(o){
+  o=o||{};let cam='';
+  P.fMin=pcl(+o.focus_minutes||25,1,240);P.bMin=pcl(+o.break_minutes||5,1,30);P.lMin=pcl(+o.long_break_minutes||15,5,45);P.rounds=pcl(+o.rounds||4,1,8);
+  P.on=true;P.round=0;P.trips=0;
+  if(!S.eyes&&o.camera!==false){S.eyes=true;save();apply();startEyes();cam='on'}
+  clearInterval(timerI);pomoPhase('focus');clearInterval(P.t);P.t=setInterval(pomoTick,1000);
+  return cam;
+}
+function pomoPhase(ph){
+  P.phase=ph;P.paused=false;P.awayAt=0;P.awayPaused=false;if(ph==='focus')P.round++;
+  P.end=Date.now()+(ph==='focus'?P.fMin:ph==='long'?P.lMin:ph==='break'?P.bMin:0)*60e3;P.lastT=Date.now();log('pomodoro:',ph,'round',P.round);pomoDraw();
+}
+function pomoStop(){const was=P.on;P.on=false;P.phase='';clearInterval(P.t);$('#timer').textContent='';return was}
+const pomoLeft=()=>P.paused?P.left:Math.max(0,P.end-Date.now());
+function pomoPause(){if(P.on&&!P.paused&&P.phase!=='wait'){P.left=pomoLeft();P.paused=true}}
+function pomoResume(){if(P.on&&P.paused){P.paused=false;P.awayPaused=false;P.end=Date.now()+P.left}}
+function pomoDraw(){
+  if(!P.on)return;const el=$('#timer');
+  const dots=' '+'●'.repeat(Math.min(P.round,P.rounds))+'○'.repeat(Math.max(0,P.rounds-P.round));
+  if(P.phase==='wait'){el.textContent='🍅 come back?'+dots;return}
+  const l=Math.ceil(pomoLeft()/1000);
+  el.textContent=(P.phase==='focus'?'🍅 ':'☕ ')+Math.floor(l/60)+':'+String(l%60).padStart(2,'0')+(P.paused?' ⏸':'')+dots;
+}
+function pomoTick(){
+  if(!P.on)return;const now=Date.now(),camOn=!!(S.eyes&&eyesOn);P.lastT=now;
+  if(P.phase==='focus'){
+    if(camOn&&!faceSeen&&lastFace&&now-lastFace>60e3&&!P.awayAt){P.awayAt=lastFace;P.trips++;setMood('sad',3000);log('pomodoro: you left mid-focus')}
+    if(P.awayAt&&!P.paused&&now-P.awayAt>10*60e3){pomoPause();P.awayPaused=true;log('pomodoro: paused, away 10 min')}
+    if(P.awayAt&&faceSeen){
+      const mins=Math.max(1,Math.round((now-P.awayAt)/60e3)),wasP=P.awayPaused;P.awayAt=0;if(wasP)pomoResume();
+      setMood('happy',2500);beep(SND.happy);const left=Math.ceil(pomoLeft()/60e3);
+      pomoSay(`during a focus round they left the desk for about ${mins} minute${mins>1?'s':''} and just came back${wasP?' (you paused the round while they were away and just resumed it)':''}. Cheer them back in one short, cute, encouraging line, no guilt. ${left} minute${left>1?'s':''} of focus left in round ${P.round} of ${P.rounds}. Don't mention the camera.`,
+        ["Yay, you're back! Let's keep going!","Welcome back, focus buddy! You've got this!","There you are! Back to it, together!"]);
+    }
+    if(!P.paused&&now>=P.end){
+      const d=pomoDay();d.rounds++;d.mins+=P.fMin;saveMem();R.since=now;R.brkNudges=0;beep(SND.alarm);
+      if(P.round>=P.rounds){
+        const n=P.rounds,trips=P.trips;pomoStop();setMood('love',4000);act('stretch',1400);
+        pomoSay(`they just finished all ${n} focus round${n>1?'s':''} (${n*P.fMin} minutes of focus${trips?`, they stepped away ${trips} time${trips>1?'s':''} but came back`:', without leaving the desk once'}). Celebrate big in one or two short lines and suggest a longer break of about ${P.lMin} minutes. ${pomoToday()}`,
+          ['All rounds done! You were amazing. Take a nice long break!']);return}
+      pomoPhase(P.round%4===0?'long':'break');act('stretch',1400);setMood('happy',2500);
+      pomoSay(`focus round ${P.round} of ${P.rounds} is done. Cheer them, then tell them to take a ${P.phase==='long'?P.lMin:P.bMin} minute break: stand up, stretch, drink some water, rest their eyes. One or two short lines.`,
+        ['Round done! Break time: stand up, stretch and sip some water!','Nice work! Take a little break, I will call you back.']);
+    }
+  }else if(P.phase==='break'||P.phase==='long'){
+    if(now>=P.end){beep(SND.alarm);
+      if(!camOn||faceSeen){pomoPhase('focus');pomoSay(`the break is over and focus round ${P.round} of ${P.rounds} (${P.fMin} minutes) just started. Call them back to focus in one short, upbeat line.`,[`Break's over! Round ${P.round}, let's go!`])}
+      else pomoPhase('wait');
+    }
+  }else if(P.phase==='wait'){
+    if(faceSeen){pomoPhase('focus');setMood('happy',2500);pomoSay(`they came back after the break and focus round ${P.round} of ${P.rounds} just started. Welcome them back and cheer them into the round in one short line. Don't mention the camera.`,[`Welcome back! Round ${P.round} starts now!`])}
+    else if(now-P.end>30*60e3){pomoStop();log('pomodoro: ended, nobody came back')}
+  }
+  pomoDraw();
+}
+function pomoStatus(){
+  if(!P.on)return 'No focus session running. '+pomoToday();
+  const m=Math.ceil(pomoLeft()/60e3);
+  return (P.phase==='wait'?`Break is over, waiting for them to come back for round ${P.round+1}.`:`${P.phase==='focus'?'Focus round':'Break after round'} ${P.round} of ${P.rounds}, about ${m} min left${P.paused?' (paused)':''}.`)
+    +(S.eyes&&eyesOn?` Stepped away ${P.trips} time${P.trips===1?'':'s'} this session.`:' Camera eyes are off, so leaving the desk is not noticed.')+' '+pomoToday();
+}
+function pomoTool(a){
+  const k=a.action;
+  if(k==='start'){const cam=pomoStart(a);return `Focus buddy started: round 1 of ${P.rounds}, ${P.fMin} minutes of focus, then ${P.bMin} minute breaks${P.rounds>=4?` (${P.lMin} minutes after round 4)`:''}. ${cam==='on'?'I turned the camera eyes on so I notice if they leave (it stays on the phone, nothing is sent; tell them this in a few words). ':S.eyes?'':'The camera eyes are off, so you will NOT notice if they leave, only the timer runs. '}Other break and water nudges are paused meanwhile. Cheer them into round 1 in one short line.`}
+  if(!P.on)return pomoStatus();
+  if(k==='pause'){pomoPause();return 'Paused. '+pomoStatus()}
+  if(k==='resume'){pomoResume();return 'Resumed. '+pomoStatus()}
+  if(k==='skip'){if(P.phase==='wait'){pomoPhase('focus');return 'Started the next round. '+pomoStatus()}pomoResume();P.end=Date.now();pomoTick();return 'Skipped ahead. '+pomoStatus()}
+  if(k==='stop'){pomoStop();return 'Focus session stopped. '+pomoToday()}
+  return pomoStatus();
+}
+
 function setTimer(sec){
   timerEnd=Date.now()+sec*1000;clearInterval(timerI);
   timerI=setInterval(()=>{
@@ -1597,6 +1686,9 @@ function local(t){
   if(/what('s| is)? (the |today'?s )?date|what day/.test(s))return['happy',`Today is ${d.toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})}.`];
   let m=s.match(/(?:timer|remind me).*?(\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*(second|sec|minute|min|hour)/);
   if(m){const n=+m[1]||NUM[m[1]]||1,u=m[2][0]==='s'?1:m[2][0]==='m'?60:3600;setTimer(n*u);return['happy',`Okay, timer set for ${n} ${m[2].replace(/^sec$/,'second').replace(/^min$/,'minute')}${n>1?'s':''}.`]}
+  if(/(start|begin|let'?s do|time for)\b.*\b(pomodoro|focus (session|round|time|timer))/.test(s)){const mm=s.match(/(\d+)\s*(minute|min)/);pomoStart({focus_minutes:mm?+mm[1]:25});return['happy',`Focus time! ${P.fMin} minutes, I'll call your break. Let's go!`]}
+  if(/(stop|end|cancel|quit)\b.*\b(pomodoro|focus)/.test(s)&&P.on){pomoStop();return['happy','Focus session stopped. '+pomoToday()]}
+  if(/(cancel|stop) (the )?timer/.test(s)&&P.on){pomoStop();return['happy','Focus session stopped.']}
   if(/(cancel|stop) (the )?timer/.test(s)){clearInterval(timerI);$('#timer').textContent='';return['happy','Timer cancelled.']}
   if(/\b(open|show|send( it)? to) claude\b/.test(s)&&MEM.claude&&MEM.claude.length){showClaudeCard(MEM.claude.at(-1).t);return['happy','Tap the card and Claude opens with it ready.']}
   if(/^(good morning|morning briefing|briefing|brief me|what'?s my day( look like)?)\b/.test(s)){setTimeout(()=>{busy=false;briefing()},0);return['happy','']}
@@ -1785,7 +1877,8 @@ function renderFace(){const el=$('#fstat');if(!el||Date.now()-(renderFace.hold||
 function renderGest(){const el=$('#gstat');if(!el)return;const ago=t=>t?Math.round((Date.now()-t)/1000)+'s ago':'never';
   const cam=$('#cam'),camTxt=eyesOn&&camStream?`Camera: on (${cam.videoWidth}x${cam.videoHeight}). `:`Camera: off${eyesErr?' (error: '+eyesErr.slice(0,80)+')':''}. `;
   el.textContent=camTxt+(!S.gestures?'Gestures are off.':!S.eyes||!eyesOn?`Gestures can't run because the camera eyes are off${eyesErr?' (camera error: '+eyesErr.slice(0,80)+')':''}${asleepByUser?' while I sleep':''}. Turn on "Eyes that see you".`:`Gestures: ${gStat.state}${gStat.deleg?' ('+gStat.deleg+')':''}${gStat.err?' · error: '+gStat.err.slice(0,60):''} · checks: ${gStat.frames} · hand last seen: ${ago(gStat.lastHand)} · last gesture: ${gStat.last||'none'} ${gStat.last?ago(gStat.lastAt):''} · camera work: ${Math.round(visMs)} ms per check${visMs>70?' (heavy, slowing down)':''}${!faceSeen?' · (I only look for hands while I can see your face)':''}`)}
-setInterval(()=>{if($('#set').classList.contains('open')){renderRhythm();renderGest();renderFace()}},2000);
+setInterval(()=>{if($('#set').classList.contains('open')){renderRhythm();$('#pstat').textContent=pomoStatus();renderGest();renderFace()}},2000);
+$('#pStart').onclick=()=>{pomoStart({});closeSet();setTimeout(()=>pomoSay('they just started a focus session from settings: round 1 of 4, 25 minutes. Cheer them into it in one short line.',["Focus time! Let's go!"]),400)};$('#pStop').onclick=()=>{pomoStop();$('#pstat').textContent=pomoStatus()};
 $('#focusApps').onchange=e=>{S.focusApps=e.target.value.trim()||FOCUS_DEF;save();e.target.value=S.focusApps};
 $('#jcode').onchange=e=>{S.jcode=e.target.value.trim().toUpperCase();save();$('#jtest').click()};
 $('#jtest').onclick=async()=>{$('#jstat').textContent='Calling your PC...';const r=await jarvis('ping');$('#jstat').textContent=r.ok&&!r.unknown?'Connected: PC is '+r.msg+'. Try saying "open VS Code".':r.unknown?'No answer from your PC. Is it on, with the Jarvis window open?':r.msg};
@@ -1873,7 +1966,7 @@ $('#gate').addEventListener('click',()=>{
   beep([[300,.08],[450,.08],[600,.08],[900,.16]]);setTimeout(()=>{setMood('happy',1400);beep(SND.happy)},1300);
   if(isLive())startLive();else startWake();
 });
-window.buddyTest=t=>handle(t);window.buddyNudge=k=>nudge(k);window.buddyRhTick=()=>rhTick();window.buddyRhythm=()=>({R,pcAct,status:rhStatus()});window.buddyDesk=ms=>{R.lastPresent=Date.now();R.since=Date.now()-ms};window.buddyAway=ms=>{absentSince=Date.now()-ms};
+window.buddyTest=t=>handle(t);window.buddyNudge=k=>nudge(k);window.buddyRhTick=()=>rhTick();window.buddyRhythm=()=>({R,pcAct,status:rhStatus()});window.buddyDesk=ms=>{R.lastPresent=Date.now();R.since=Date.now()-ms};window.buddyAway=ms=>{absentSince=Date.now()-ms};window.buddyPomo=()=>({P,status:pomoStatus()});window.buddyFaceAgo=ms=>{lastFace=Date.now()-ms};
 /* auto-update: check for a new version every 2 minutes and reload when the buddy is idle */
 async function checkUpdate(){
   try{

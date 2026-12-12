@@ -132,5 +132,16 @@
   "resolves": [
    "remember my face|face model"
   ]
+ },
+ {
+  "v": "v61",
+  "new": [
+   "focus buddy: say 'start a pomodoro' or 'help me focus for 40 minutes' for focus rounds with short breaks (a tomato timer and round dots show top right)",
+   "with the camera eyes on, I notice when you leave mid-round, pause the round if you're gone 10 minutes, and cheer when you come back",
+   "after a break, if you're away I wait for you and start the next round when you sit down"
+  ],
+  "resolves": [
+   "pomodoro|focus buddy|focus (timer|session|rounds?)"
+  ]
  }
 ]
