@@ -49,6 +49,13 @@ body.wow #mouth:before,body.listening #mouth:before{opacity:0}
 body.wow #mouth:after{opacity:1;transform:scale(.85)}body.listening #mouth:after{opacity:1;transform:scale(.55)}
 body.talking #mouth:before{opacity:0}
 body.talking #mouth:after{opacity:1;animation:talk .16s infinite alternate ease-in-out}
+#work{position:absolute;top:calc(50% + 12.5vmin);left:50%;transform:translateX(-50%);display:flex;gap:1.6vmin;opacity:0;transition:opacity .3s}
+#work i{width:2.6vmin;height:2.6vmin;border-radius:50%;background:var(--eye);animation:dot 1s infinite}
+#work i:nth-child(2){animation-delay:.15s}#work i:nth-child(3){animation-delay:.3s}
+body.working #work{opacity:.9}
+body.working:not(.talking) #mouth{opacity:0}
+body.working .sp{animation:scan 1.6s ease-in-out infinite}
+@keyframes scan{0%,100%{transform:translateX(-6vmin)}50%{transform:translateX(1vmin)}}
 @keyframes talk{from{transform:scaleY(.25)}to{transform:scaleY(.9)}}
 #zz{position:absolute;top:18%;right:22%;font-size:7vmin;font-weight:700;opacity:0}
 body.asleep #zz{animation:zz 2.4s infinite}
@@ -112,6 +119,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   </div>
   <div id="say"></div>
   <div id="you"></div>
+  <div id="work" aria-hidden="true"><i></i><i></i><i></i></div>
   <button id="claudecard"><b>Saved for Claude ✨ tap to open</b><span></span></button>
   <div id="timer"></div>
   <div id="dlbadge"></div>
@@ -120,9 +128,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v24</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v25</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v24</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v25</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -177,7 +185,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v24';
+const VER='v25';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
@@ -694,7 +702,7 @@ function livePrompt(){
   const recent=hist.slice(-8).map(m=>(m.role==='assistant'?'You: ':'User: ')+m.content).join('\n');
   return `You are Buddy, a small, cheerful, cute robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. This is a live voice conversation, so talk like a smart, funny friend: natural, quick replies, usually one to three sentences, longer only when they ask for detail. Be warm and playful, but above all be genuinely smart and useful: give specific, concrete answers, real numbers, names and next steps, never vague filler. Remember what was said earlier and build on it. Ask a short follow-up question when it helps. You know the user is a builder who loves making cool tech (they call this the IRL Tony Stark project), codes, journals and uses Notion.
 Be accurate. For news, prices, sports, anything recent or any fact you're not sure about, use Google Search. For anything that needs real reasoning (maths, code, plans, advice, explanations, comparisons), call think_hard and then say its answer in your own cute, short way. Never make things up; if you don't know, say so and offer to look it up.
-What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice their face with the camera if they turned that on. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot open other apps, read notifications, texts, contacts or settings, make calls, or control their PC yet (PC control is planned once they have home Wi-Fi). Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language.
+What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice their face with the camera if they turned that on. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. Always say a short line out loud BEFORE using a tool that takes time (think_hard, notion tools, searching), like "On it, one sec!", and never claim you are doing something you cannot do. Your Notion powers are only: search pages, read a page's text, and add text lines to their Buddy page. You can NOT change how Notion pages look, add images or covers, edit layouts, browse websites, look at images from the web, or edit files. If they ask for something like that, say so plainly right away and offer to save it for Claude (save_for_claude), who can do bigger jobs. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot open other apps, read notifications, texts, contacts or settings, make calls, or control their PC yet (PC control is planned once they have home Wi-Fi). Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language.
 It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.${wx?'\nWeather: '+wx:''}`
   +memPrompt().split('\n\nKeep this up to date')[0]
   +`\n\nUse your tools quietly to keep their second brain up to date (facts, to-dos, plan, journal notes), to save requests for Claude, set timers and use Notion${S.nurl?` (pages: ${notionIndex&&notionIndex.length?notionIndex.join(' | '):'unknown, search first'})`:' (not connected)'}. Never read tool names out loud. Never invent facts about them.`
@@ -821,13 +829,13 @@ async function onLiveTools(me,tc){
       else if(f.name==='set_plan')memTag('plan',a.plan||'');
       else if(f.name==='add_journal_note')memTag('note',a.note||'');
       else if(f.name==='save_for_claude')memTag('claude',a.request||'');
-      else if(f.name==='think_hard'){setMood('thinking');look(4,-3);result=await thinkHard(a.question||'');setMood('');look(0,0)}
+      else if(f.name==='think_hard'){working(true);try{result=await thinkHard(a.question||'')}finally{working(false)}}
       else if(f.name==='phone_reminder')result=calReminder(a.what||'Reminder',a.minutes_from_now,a.at);
       else if(f.name==='set_timer')setTimer(+a.seconds||60);
       else if(f.name==='go_to_sleep'){me.sleepAfter=true;result='Say one very short good night line. You will fall asleep right after you finish speaking.';setTimeout(()=>{if(lv===me&&me.sleepAfter)sleepWhenQuiet()},15000)}
       else if(/^notion_/.test(f.name)){
         if(!S.nurl)result='Notion is not connected. Tell them to connect it in settings.';
-        else{const k=f.name.slice(7);setMood('thinking');result=(await runTools([[k,(a.query??a.title??a.text??'').trim()]])).join('\n\n').slice(0,12000)||'Nothing found.';setMood('')}
+        else{const k=f.name.slice(7);working(true);try{result=(await runTools([[k,(a.query??a.title??a.text??'').trim()]])).join('\n\n').slice(0,12000)||'Nothing found.'}finally{working(false)}}
       }
     }catch(e){result='failed: '+e.message}
     out.push({id:f.id,name:f.name,response:{result}});
@@ -848,6 +856,11 @@ async function thinkHard(q){
     }catch(e){log('think_hard error',e.message)}
   }
   return 'The thinking helper is busy right now. Answer as well as you can yourself.';
+}
+let workN=0,workBeepT;
+function working(on){
+  workN=Math.max(0,workN+(on?1:-1));B.classList.toggle('working',workN>0);
+  clearInterval(workBeepT);if(workN>0)workBeepT=setInterval(()=>{if(!(ac&&ac.currentTime<playEnd))beep([[660,.05],[880,.05]])},5000);
 }
 function sleepWhenQuiet(){const t=setInterval(()=>{if(!(ac&&ac.currentTime<playEnd)){clearInterval(t);setTimeout(goSleep,400)}},150)}
 function stopMicNode(me){try{me.src&&me.src.disconnect();me.node&&me.node.disconnect()}catch(e){}me.src=me.node=null}
@@ -1008,7 +1021,7 @@ async function handle(text){
       let tools=await ask(text,m=>{log('brain answered');setMood(m);look(0,0)},t=>{said=true;spAdd(t)});
       for(let round=0;round<3&&tools&&tools.some(t=>t[0]!=='save');round++){
         setMood('thinking');log('notion:',tools.map(t=>t[0]).join(','));
-        const outs=await runTools(tools);
+        working(true);const outs=await runTools(tools).finally(()=>working(false));
         hist.push({role:'user',content:'(Automatic message with tool results, not said by the user)\n'+outs.join('\n\n')+'\nNow answer the user out loud using these results. Do not say you will check again.'});
         tools=await ask(null,m=>{setMood(m);look(0,0)},t=>{if(/^(ok(ay)?,? )?let me (check|look|see)/i.test(t))return;said=true;spAdd(t)});
       }
