@@ -143,5 +143,16 @@
   "resolves": [
    "pomodoro|focus buddy|focus (timer|session|rounds?)"
   ]
+ },
+ {
+  "v": "v62",
+  "new": [
+   "daily wrap-up: in the evening (or when you say 'let's wrap up my day') I chat about your day, cheer what you got done (focus rounds, to-dos), and save a short entry with your mood, a win, anything hard and one thing for tomorrow",
+   "I can add tomorrow's thing to your to-do list if you say yes",
+   "ask 'how did my week go?' for a recap of your last 7 days"
+  ],
+  "resolves": [
+   "wrap.?up|daily (summary|recap|journal)|evening check.?in|how (was|did) my week"
+  ]
  }
 ]

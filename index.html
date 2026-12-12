@@ -221,9 +221,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v61</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v62</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v61</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v62</small></h2>
   <h3>Lila's look</h3>
   <div class="row" id="look"></div>
   <div class="row"><button id="bLash">Lila eyes (little lashes)</button><button id="bChirp">Signature chirp</button></div>
@@ -308,7 +308,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v61';
+const VER='v62';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -704,7 +704,7 @@ function jStream(topic){
    "At the desk" comes from the camera eyes (on the phone). If Jarvis is set up, the PC also says which coding apps are open. */
 const RH_DEF={brk:true,brkMin:50,water:true,waterMin:90,journal:true,jTime:'21:00',qFrom:'23:00',qTo:'08:00'};
 const RH=()=>Object.assign({},RH_DEF,S.rh||{});
-const R={since:0,lastPresent:0,brkNudges:0,brkAt:0,lastWater:Date.now(),lastNudge:0,snoozeUntil:0,heardAt:0};
+const R={lastTrack:0,since:0,lastPresent:0,brkNudges:0,brkAt:0,lastWater:Date.now(),lastNudge:0,snoozeUntil:0,heardAt:0};
 let pcAct={ok:false,at:0,app:'',idle:1e9,fails:0,next:0,old:false};
 const hm=s=>{const m=/^(\d{1,2}):(\d{2})$/.exec(s||'');return m?(+m[1])*60+(+m[2]):null};
 function inQuiet(){const r=RH(),a=hm(r.qFrom),b=hm(r.qTo);if(a==null||b==null||a===b)return false;const d=new Date(),n=d.getHours()*60+d.getMinutes();return a<b?n>=a&&n<b:n>=a||n<b}
@@ -716,6 +716,35 @@ async function pollPC(){
   if(r.ok){const m=/coding=(.*)/.exec(r.msg);if(m)pcAct={ok:true,at:Date.now(),app:m[1],fails:0,next:pcAct.next,old:false}}
   else{pcAct.ok=false;if(/unknown action/.test(r.msg)){pcAct.old=true;pcAct.next=now+60*60e3}else{pcAct.fails++;pcAct.next=now+Math.min(60,15*(pcAct.fails+1))*60e3}}
 }
+/* ---------- daily wrap-up: what the phone itself knows about your day (kept only on this phone, last 30 days) ---------- */
+let DAYS={};try{DAYS=JSON.parse(localStorage.getItem('buddyDays')||'{}')||{}}catch(e){DAYS={}}
+const dayRec=()=>DAYS[today()]||(DAYS[today()]={deskMin:0,breaks:0});
+function dayTrack(present){
+  const now=Date.now(),d=dayRec();
+  if(present&&S.eyes&&faceSeen&&R.lastTrack)d.deskMin=+(d.deskMin+Math.min(now-R.lastTrack,60e3)/60e3).toFixed(1);
+  R.lastTrack=now;
+  const p=pomoDay();d.rounds=p.rounds;d.focusMin=p.mins;
+  d.done=MEM.todos.filter(t=>t.done&&new Date(t.at).toDateString()===new Date().toDateString()).length;
+  const keys=Object.keys(DAYS).sort();while(keys.length>30)delete DAYS[keys.shift()];
+  try{localStorage.setItem('buddyDays',JSON.stringify(DAYS))}catch(e){}
+}
+function dayStats(){
+  dayTrack(false);const d=dayRec(),bits=[];
+  const doneT=MEM.todos.filter(t=>t.done&&new Date(t.at).toDateString()===new Date().toDateString()).map(t=>t.t);
+  const open=MEM.todos.filter(t=>!t.done).map(t=>t.t);
+  if(S.eyes)bits.push(`at the desk about ${Math.round(d.deskMin)} minutes today (only counted while this app was open with the camera eyes on), ${d.breaks} break${d.breaks===1?'':'s'}`);
+  bits.push(d.rounds?`${d.rounds} focus round${d.rounds>1?'s':''} (${d.focusMin} min)`:'no focus rounds');
+  bits.push(doneT.length?`finished to-dos: ${doneT.slice(0,5).join('; ')}`:'no to-dos ticked off');
+  if(open.length)bits.push(`still open: ${open.slice(0,5).join('; ')}`);
+  if(MEM.plan&&MEM.plan.d===today())bits.push(`this morning's plan: ${MEM.plan.t}`);
+  return bits.join('. ')+'.';
+}
+function wrapAsk(){return `it is time for the daily wrap-up. What this phone knows about their day: ${dayStats()} Start warmly; you may mention one or two of these facts as a small cheer (never as a scolding, and don't read out the whole list). Then keep it a light, cosy chat, one question at a time, at most three: how the day felt (a word or an emoji is fine), one win, anything hard, and one thing for tomorrow. Then sum it up in one sentence and call save_journal_entry with entry (a few sentences in their own words) plus mood, win, hard and tomorrow. Ask before adding tomorrow's thing as a to-do (add_tomorrow_todo true only if they say yes). If they don't feel like it, say that's totally fine and call the rhythm tool with action skip_journal.`}
+function weekRecap(){
+  const keys=Object.keys(DAYS).sort().slice(-7),rows=keys.map(k=>{const d=DAYS[k];return `${k}: ${d.rounds||0} focus rounds (${d.focusMin||0} min), ${d.done||0} to-dos done${d.deskMin?`, desk ${Math.round(d.deskMin)} min`:''}${d.mood?`, mood ${d.mood}`:''}`});
+  const notes=MEM.notes.filter(n=>/^(Wrap-up|Evening check-in)/.test(n.t)).slice(-7).map(n=>n.d+': '+n.t.slice(0,300));
+  return `Last days (from this phone):\n${rows.join('\n')||'(no data yet)'}\nWrap-up entries:\n${notes.join('\n')||'(none yet)'}`;
+}
 function rhSources(){return S.eyes?['camera']:[]}
 function deskMin(){return R.since?Math.round((Date.now()-R.since)/60e3):0}
 function rhTrack(){
@@ -723,7 +752,8 @@ function rhTrack(){
   if(S.eyes&&faceSeen)R.lastPresent=now;
   const present=(R.lastPresent&&now-R.lastPresent<6*60e3);
   if(present){if(!R.since){R.since=R.lastPresent;R.brkNudges=0}}
-  else if(R.since){log('rhythm: break taken after',deskMin(),'min');R.since=0;R.brkNudges=0}
+  else if(R.since){log('rhythm: break taken after',deskMin(),'min');if(deskMin()>=15)dayRec().breaks++;R.since=0;R.brkNudges=0}
+  dayTrack(present);
   return present;
 }
 function canNudge(){
@@ -743,7 +773,7 @@ const NUDGE={
   water:{fx:()=>drops('💧'),say:['Water break! Have a few sips for me?','Psst, drink some water. Your brain will thank you!'],
     ask:()=>`it is time for a water reminder. Remind them to drink some water in one short, playful line. If they say they just did, call the rhythm tool with action drank_water.`},
   journal:{fx:()=>setMood('love',2500),say:['Hey, how was your day? Tell me about it when you are ready.'],
-    ask:()=>`it is evening check-in time. Gently ask how their day went. Keep it a light, cosy chat: one question at a time, at most three (a win, anything hard, one thing for tomorrow). Then sum it up in a sentence and call save_journal_entry with a few sentences in their own words. If they don't feel like it, say that's totally fine and call the rhythm tool with action skip_journal.`}
+    ask:()=>wrapAsk()}
 };
 function nudge(k){
   const n=NUDGE[k];if(!n)return;
@@ -772,7 +802,7 @@ function rhStatus(){
   if(pcAct.old)bits.push('Your PC helper is an older version: run the Jarvis setup line again so I can tell when you are coding.');
   else if(pcAct.ok&&pcAct.app)bits.push(`PC: coding apps open (${pcAct.app}).`);
   if(r.water)bits.push(`Next water nudge in about ${Math.max(0,Math.round((R.lastWater+r.waterMin*60e3-now)/60e3))} min.`);
-  if(r.journal)bits.push(MEM.journalDay===today()?'Evening check-in done for today.':`Evening check-in at ${r.jTime}.`);
+  if(r.journal)bits.push((MEM.journalDay===today()?'Evening wrap-up done for today.':`Evening wrap-up at ${r.jTime}.`)+(S.nurl?' It saves to this phone and your Notion Buddy page.':' It saves only on this phone.'));
   if(inQuiet())bits.push('Quiet hours now, so no nudges.');
   return bits.join(' ');
 }
@@ -1327,7 +1357,8 @@ const LIVE_TOOLS=[{functionDeclarations:[
   {name:'forget_my_face',description:'Delete the saved face, when they ask.',parameters:{type:'OBJECT',properties:{}}},
   {name:'get_time',description:'Get the exact current local date, day, time and time zone. Call it whenever time, day, date or part of day matters (greetings, plans, how long until something).',parameters:{type:'OBJECT',properties:{}}},
   {name:'claude_request_done',description:'Cross off one of their saved requests for Claude, when they say it was built, fixed or should be deleted.',parameters:{type:'OBJECT',properties:{words:{type:'STRING',description:'Words from the request'}},required:['words']}},
-  {name:'save_journal_entry',description:'Save their evening check-in or a longer journal entry (a few sentences in their own words). Goes to the journal on this phone and to Notion if connected.',parameters:{type:'OBJECT',properties:{entry:{type:'STRING'}},required:['entry']}},
+  {name:'save_journal_entry',description:'Save their daily wrap-up / evening check-in or a longer journal entry (a few sentences in their own words). Goes to the journal on this phone and to their Notion Buddy page if Notion is connected.',parameters:{type:'OBJECT',properties:{entry:{type:'STRING'},mood:{type:'STRING',description:'one word or emoji for how the day felt'},win:{type:'STRING'},hard:{type:'STRING'},tomorrow:{type:'STRING'},add_tomorrow_todo:{type:'BOOLEAN',description:'true only if they said yes to adding tomorrow\'s thing as a to-do'}},required:['entry']}},
+  {name:'daily_wrapup',description:'Daily wrap-up. start: begin the evening wrap-up chat now (gives you what the phone knows about their day). week: recap their last 7 days (focus rounds, to-dos done, moods and wrap-up entries) when they ask how their week went.',parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:['start','week']}},required:['action']}},
   {name:'rhythm',description:'Daily rhythm nudges (breaks, water, evening check-in). Actions: snooze (minutes, default 20), drank_water, took_break, skip_journal, status, set_break_every (minutes), set_water_every (minutes), set_journal_time (time HH:MM, 24 hour), set_quiet_hours (from, to as HH:MM), turn_on / turn_off (kind = break, water or journal).',parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:['snooze','drank_water','took_break','skip_journal','status','set_break_every','set_water_every','set_journal_time','set_quiet_hours','turn_on','turn_off']},minutes:{type:'INTEGER'},time:{type:'STRING'},from:{type:'STRING'},to:{type:'STRING'},kind:{type:'STRING'}},required:['action']}},
   {name:'request_upgrade',description:'When they ask for something you cannot do yet and they say yes to asking Claude to build it: save a feature request for Claude to add this ability to you. Fill every field in plain words.',parameters:{type:'OBJECT',properties:{wanted:{type:'STRING',description:'What they asked for, in their words, with any details'},why_not:{type:'STRING',description:'Why you cannot do it right now'},idea:{type:'STRING',description:'How it could work, your best suggestion'},example:{type:'STRING',description:'An example of them using it, like: say X, Lila does Y'}},required:['wanted','why_not','idea']}},
   {name:'focus_mode',description:'Start focus mode on their PC: close distraction apps from their focus list, optionally play lo-fi music, and set a focus timer. ALWAYS ask first which apps will close (their list: given in the result of a first call without confirmed) and only call with confirmed true after they say yes. Closing works like clicking X, so apps with unsaved work will ask them.',parameters:{type:'OBJECT',properties:{minutes:{type:'INTEGER'},music:{type:'BOOLEAN'},confirmed:{type:'BOOLEAN'}}}},
@@ -1362,7 +1393,7 @@ function livePrompt(){
 Be accurate. For news, prices, sports, anything recent or any fact you're not sure about, use Google Search. Answer most things yourself, straight away. Only call think_hard for genuinely hard problems (multi-step maths, writing or debugging code, detailed plans) and then say its answer in your own cute, short way. Only search when the answer depends on recent or exact facts. Never make things up; if you don't know, say so and offer to look it up.
 When they ask for something you can't do: say so honestly in one line, say briefly why and how it could be made possible, then ask if you should write it up for Claude to build. If they say yes, call request_upgrade.
 What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, run focus sessions (pomodoro), plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice whether their face is in front of the phone if they turned the camera eyes on (that only tells you where their face is, nothing else), take a photo with look_with_camera when they want you to see something, or turn on live video with watch_live (about one frame a second, up to 2 minutes, a red 'Watching you' badge shows) when they want you to watch them. ${S.faceRec&&FACE()?'You can recognise your owner by face with the camera eyes (on the phone, roughly right but not perfect, and a photo could fool it); you get automatic notes when someone else or the owner is in front of you. ':''}${S.gestures&&S.eyes?'You can notice a few hand gestures on the phone (wave, thumbs up/down, palm up to stop you talking, peace sign, I-love-you sign); you only know about a gesture when you get an automatic message saying so. If you did not just get one, you did NOT see a gesture: never pretend you saw one, say you did not catch it. When you notice a gesture, you show the same gesture back as a big emoji on your screen (you have no real hands). You cannot see anything else about their hands. ':''}Never claim to see anything unless you just got a photo description; if they ask what you see, call look_with_camera. If the description says it is unsure, say you're not sure. About privacy, be exact: a photo or live video is only used when they ask (the screen flashes for photos, a red badge shows during live video), nothing is saved on the phone, but it is sent to Google's Gemini service to be looked at, and on the free plan Google may keep it and use it to improve their products.\nWhen you save notes or summaries (journal, Notion, for Claude), always include problems, mistakes and unresolved issues, not just the highlights. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. Always say a short line out loud BEFORE using a tool that takes time (think_hard, notion tools, searching), like "On it, one sec!", and never claim you are doing something you cannot do. Your Notion powers are only: search pages, read a page's text, and add text lines to their Buddy page. You can NOT change how Notion pages look, add images or covers, edit layouts, browse websites, look at images from the web, or edit files. If they ask for something like that, say so plainly right away and offer to save it for Claude (save_for_claude), who can do bigger jobs. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot read notifications, texts, contacts or phone settings, or make calls. ${S.jcode?`Jarvis mode is set up: you CAN control their Windows PC with the pc tool (only the listed actions, and only when the PC is on with the Jarvis window running). You cannot type or read files. You can NOT see the PC screen (if they ask, say so and suggest they show it to the phone camera with look_with_camera). You can open their recent VS Code folders (pc recent_projects, then open_project) and run focus mode (focus_mode: closes distraction apps from their list, plays lo-fi, sets a timer). You can see the titles of what's playing or paused on the PC and play or pause a specific one (media_list, media_play, media_pause; if it's not open yet, use youtube_play), play the top YouTube video for a search (youtube_play), and control browser tabs (close the current tab, new, next, previous, reopen the last closed one), but you cannot click things inside web pages, read what a tab shows, close a tab by its name, pick the 2nd or 3rd YouTube result or block websites.`:'You cannot control their PC yet: Jarvis mode is not paired (they set it up in settings under Jarvis).'}. Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language. Your energy follows the time of day: bright and bubbly in the morning, chill in the evening, a little sleepy and soft late at night. You have feelings: you love being talked to, get a bit bored when ignored, and love music and dancing (you can dance with the dance tool).
-Focus buddy: with the pomodoro tool you run focus rounds and breaks on the phone, only while this app is open. You only know they left the desk mid-round when you get an automatic message saying so, which needs the camera eyes on (the picture is checked on the phone, nothing is sent). Never claim you saw them leave or come back without such a message. While a focus session runs, the other break and water nudges are paused. Daily rhythm: you gently remind them to take breaks, drink water and do an evening check-in (they can change or turn these off by asking you; use the rhythm tool). Break and water nudges only happen while this app is open and the camera eyes can see they are at the desk. Never nag: one reminder, then let it go.
+Focus buddy: with the pomodoro tool you run focus rounds and breaks on the phone, only while this app is open. You only know they left the desk mid-round when you get an automatic message saying so, which needs the camera eyes on (the picture is checked on the phone, nothing is sent). Never claim you saw them leave or come back without such a message. While a focus session runs, the other break and water nudges are paused. Daily wrap-up: each evening (or when they ask, via daily_wrapup) you chat about their day and save it with save_journal_entry; daily_wrapup week recaps their last 7 days. The day facts you get (desk time, focus rounds, to-dos) come from this phone only and are only as complete as the time the app was open. Wrap-ups are kept on the phone and, if Notion is connected, also sent to their Notion Buddy page. Daily rhythm: you gently remind them to take breaks, drink water and do an evening check-in (they can change or turn these off by asking you; use the rhythm tool). Break and water nudges only happen while this app is open and the camera eyes can see they are at the desk. Never nag: one reminder, then let it go.
 ${nw?nw+' Mention this once, briefly and excitedly, early on (like "New skill: I can now ...").\n':''}${nowText()} This conversation can last hours, so this time gets old: whenever the time, day or part of day matters, call get_time first.${wx?'\nWeather: '+wx:''}`
   +memPrompt().split('\n\nKeep this up to date')[0]
   +((MEM.claude||[]).length?`\nSaved requests for Claude (kept in settings under My second brain, For Claude${S.nurl?', and on their Notion Buddy page':''}; show one again with show_claude_request):\n${MEM.claude.slice(-8).map(c=>'- '+c.t).join('\n')}`:'')
@@ -1499,7 +1530,7 @@ async function onLiveTools(me,tc){
   for(const f of tc.functionCalls||[]){
     const a=f.args||{};let result='done';
     try{
-      if(stranger&&/^(notion_read|notion_search|notion_save|show_claude_request|pc|focus_mode|add_journal_note|save_journal_entry)$/.test(f.name)){result="Privacy: you don't recognise the person in front of you, so you didn't do this. Say so kindly; if they are the owner, the face check will catch up when they look at you."}else
+      if(stranger&&/^(notion_read|notion_search|notion_save|show_claude_request|pc|focus_mode|add_journal_note|save_journal_entry|daily_wrapup)$/.test(f.name)){result="Privacy: you don't recognise the person in front of you, so you didn't do this. Say so kindly; if they are the owner, the face check will catch up when they look at you."}else
 
       if(f.name==='remember')memTag('remember',a.fact||'');
       else if(f.name==='forget')memTag('forget',a.fact||'');
@@ -1507,7 +1538,13 @@ async function onLiveTools(me,tc){
       else if(f.name==='complete_todo')memTag('done',a.task||'');
       else if(f.name==='set_plan')memTag('plan',a.plan||'');
       else if(f.name==='add_journal_note')memTag('note',a.note||'');
-      else if(f.name==='save_journal_entry'){memTag('note','Evening check-in: '+(a.entry||''));result='Saved to the journal'+(S.nurl?' and Notion.':'.')}
+      else if(f.name==='save_journal_entry'){
+        const d=dayRec();dayTrack(false);if(a.mood)d.mood=String(a.mood).slice(0,20);
+        const stats=`${d.rounds||0} focus rounds (${d.focusMin||0} min), ${d.done||0} to-dos done`;
+        const txt=`Wrap-up: ${a.entry||''}${a.mood?' | Mood: '+a.mood:''}${a.win?' | Win: '+a.win:''}${a.hard?' | Hard: '+a.hard:''}${a.tomorrow?' | Tomorrow: '+a.tomorrow:''} | Day: ${stats}`;
+        memTag('note',txt);MEM.journalDay=today();if(a.tomorrow&&a.add_tomorrow_todo)memTag('todo',a.tomorrow);saveMem();dayTrack(false);
+        result='Saved in the journal on this phone'+(S.nurl?', and sent to their Notion Buddy page (so it is also stored by Notion). Mention that in a few words':'')+(a.tomorrow&&a.add_tomorrow_todo?'; tomorrow\'s thing is on the to-do list':'')+'. Say a warm good-evening line.'}
+      else if(f.name==='daily_wrapup'){if(a.action==='week')result=weekRecap()+'\nGive a short, kind recap out loud: a pattern or two and one encouraging thought. Only use these facts; if there is little data, say so.';else{MEM.journalDay=today();saveMem();result='(Do this now) '+wrapAsk()}}
       else if(f.name==='claude_request_done'){const L=MEM.claude||[],i=fuzzy(L,a.words||'',x=>x.t);if(i<0)result='No saved request matches that.';else{const c=L.splice(i,1)[0];MEM.built=(MEM.built||[]).concat({t:c.t.replace(/^[\s\S]*?What I asked for:\s*/,'').split('\n')[0].slice(0,140),v:'by hand',at:Date.now()}).slice(-30);saveMem();result='Crossed off: '+c.t.slice(0,80)}}
       else if(f.name==='remember_my_face'){if(stranger)result='Not allowed: the person in front of you is not recognised as the owner. Only the owner can do this from settings.';else{working(true);try{result=await enrollFace()}finally{working(false)}}}
       else if(f.name==='check_face'){if(!FACE())result='No face is saved yet; they can say remember my face.';else{if(!faceapi){S.faceRec=true;save();await loadFaceRec()}const r=await whoNow();result=r.text+' Tell them this honestly, including the score.'}}
@@ -1966,7 +2003,7 @@ $('#gate').addEventListener('click',()=>{
   beep([[300,.08],[450,.08],[600,.08],[900,.16]]);setTimeout(()=>{setMood('happy',1400);beep(SND.happy)},1300);
   if(isLive())startLive();else startWake();
 });
-window.buddyTest=t=>handle(t);window.buddyNudge=k=>nudge(k);window.buddyRhTick=()=>rhTick();window.buddyRhythm=()=>({R,pcAct,status:rhStatus()});window.buddyDesk=ms=>{R.lastPresent=Date.now();R.since=Date.now()-ms};window.buddyAway=ms=>{absentSince=Date.now()-ms};window.buddyPomo=()=>({P,status:pomoStatus()});window.buddyFaceAgo=ms=>{lastFace=Date.now()-ms};
+window.buddyTest=t=>handle(t);window.buddyNudge=k=>nudge(k);window.buddyRhTick=()=>rhTick();window.buddyRhythm=()=>({R,pcAct,status:rhStatus()});window.buddyDesk=ms=>{R.lastPresent=Date.now();R.since=Date.now()-ms};window.buddyAway=ms=>{absentSince=Date.now()-ms};window.buddyPomo=()=>({P,status:pomoStatus()});window.buddyDay=()=>({DAYS,stats:dayStats(),week:weekRecap()});window.buddyFaceAgo=ms=>{lastFace=Date.now()-ms};
 /* auto-update: check for a new version every 2 minutes and reload when the buddy is idle */
 async function checkUpdate(){
   try{
