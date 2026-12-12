@@ -108,9 +108,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v13</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v14</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v13</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v14</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -142,6 +142,11 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <input id="key" type="password" autocomplete="off" placeholder="Paste your free API key">
   <input id="name" placeholder="What should I call you?">
   <p>Get a free key at aistudio.google.com/apikey (or console.groq.com/keys). I spot which one it is by myself. Your key stays on this phone only. Without a key I still do time, date, timers and moods.</p>
+  <h3>Notion</h3>
+  <input id="nurl" autocomplete="off" placeholder="Paste your Notion bridge web app URL">
+  <div class="row"><input id="nsec" readonly style="flex:1;min-width:0"><button id="ncopy">Copy secret</button></div>
+  <div class="row"><button id="ntest">Test Notion</button></div>
+  <p id="nstat">Not connected. Setup steps are in the guide.</p>
   <h3>My second brain (stored only on this phone)</h3>
   <div id="memv"></div>
   <h3>Moods</h3>
@@ -155,11 +160,12 @@ const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
 const ALL=[...MOODS,'listening'];
-let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat',lang:'en-US'};
+let S={eye:COLS[0],clock:false,sound:true,wake:true,voice:'',key:'',prov:'gemini',name:'',style:'cute',v:'phone',squeak:true,mode:'chat',lang:'en-US',nurl:'',nsec:''};
 try{Object.assign(S,JSON.parse(localStorage.getItem('buddy2')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('buddy2',JSON.stringify(S))}catch(e){}};
 if((S.ver||0)<4){S.wake=true;S.mode='chat';S.ver=4;save()}
 if(S.ver<5){S.lang='en-US';S.ver=5;save()}
+if(!S.nsec){const a=new Uint8Array(18);crypto.getRandomValues(a);S.nsec='buddy-'+[...a].map(x=>x.toString(16).padStart(2,'0')).join('');save()}
 let hist=[];try{hist=JSON.parse(localStorage.getItem('buddyChat')||'[]')}catch(e){}
 /* second-brain memory: stays in this phone's storage */
 let MEM={facts:[],todos:[],plan:null,notes:[],greeted:''};
@@ -176,6 +182,7 @@ function memTag(kind,val){
   else if(kind==='done'){const open=MEM.todos.filter(t=>!t.done);const i=fuzzy(open,val,x=>x.t);if(i>=0){open[i].done=true;open[i].at=Date.now()}}
   else if(kind==='plan'){MEM.plan={d:today(),t:val}}
   else if(kind==='note'){MEM.notes.push({d:today(),t:val})}
+  if(S.nurl&&/^(todo|plan|note)$/.test(kind))notion('append',{text:val,kind}).catch(e=>log('notion save failed:',e.message));
   saveMem();
 }
 function renderMem(){
@@ -194,13 +201,21 @@ document.addEventListener('click',e=>{
   if(k==='plan')MEM.plan=null;else if(k==='todo')MEM.todos.splice(i,1);else if(k==='fact')MEM.facts.splice(i,1);else if(k==='note')MEM.notes.splice(i,1);
   saveMem();
 });
+/* Notion, through the user's own Google Apps Script bridge (Notion blocks direct calls from web pages) */
+async function notion(action,args){
+  if(!S.nurl)throw new Error('Notion is not connected');
+  const r=await fetch(S.nurl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({secret:S.nsec,action,...args})});
+  const j=await r.json();
+  if(j.error)throw new Error(j.error);
+  return j;
+}
 function memPrompt(){
   const open=MEM.todos.filter(t=>!t.done).map(t=>'- '+t.t).join('\n')||'(empty)';
   const doneToday=MEM.todos.filter(t=>t.done&&Date.now()-t.at<864e5).map(t=>'- '+t.t).join('\n')||'(none)';
   const plan=MEM.plan&&MEM.plan.d===today()?MEM.plan.t:'(no plan yet today)';
   const notes=MEM.notes.slice(-12).map(n=>n.d+': '+n.t).join('\n')||'(none)';
   const facts=MEM.facts.map(f=>'- '+f).join('\n')||'(nothing yet)';
-  return `\n\nYou are also the user's second brain. What you know about them:\n${facts}\nToday's plan: ${plan}\nOpen to-dos:\n${open}\nDone in the last day:\n${doneToday}\nRecent journal notes:\n${notes}\n\nKeep this up to date with silent tags placed after your spoken words (never read tags aloud or mention them):\n[remember: short fact] for lasting things worth knowing (preferences, people, goals, routines, important dates). [forget: words from a fact] when they ask you to forget it or it is no longer true.\n[todo: task] to add a task, [done: words from a task] when they finish it.\n[plan: short summary] when you agree on today's plan.\n[note: one line] for notable things about their day.\nUse their plan, to-dos and notes to actually help: suggest what to do next, check in on goals, keep them on track. Never invent facts about them.`;
+  return `\n\nYou are also the user's second brain. What you know about them:\n${facts}\nToday's plan: ${plan}\nOpen to-dos:\n${open}\nDone in the last day:\n${doneToday}\nRecent journal notes:\n${notes}\n\nKeep this up to date with silent tags placed after your spoken words (never read tags aloud or mention them):\n[remember: short fact] for lasting things worth knowing (preferences, people, goals, routines, important dates). [forget: words from a fact] when they ask you to forget it or it is no longer true.\n[todo: task] to add a task, [done: words from a task] when they finish it.\n[plan: short summary] when you agree on today's plan.\n[note: one line] for notable things about their day.\n${S.nurl?`\nYou can use the user's Notion. To look something up, end your reply with [notion_search: words] or [notion_read: page title]; you will get the results and can then answer, so say only a short line like \"Let me check Notion\" first. Your plans, to-dos and journal notes are saved to their Notion Buddy page automatically. To save anything else there use [notion_save: text].`:''}\nUse their plan, to-dos and notes to actually help: suggest what to do next, check in on goals, keep them on track. Never invent facts about them.`;
 }
 const saveHist=()=>{hist=hist.slice(-30);try{localStorage.setItem('buddyChat',JSON.stringify(hist))}catch(e){}};
 
@@ -216,7 +231,7 @@ function apply(){
   $('#bSound').classList.toggle('on',S.sound);
   $('#bWake').classList.toggle('on',S.wake);$('#bMode').classList.toggle('on',S.mode==='wake');
   $('#cols').innerHTML=COLS.map(c=>`<button aria-label="Eye colour ${c}" data-c="${c}" style="background:${c}" class="${c===S.eye?'on':''}"></button>`).join('');
-  $('#key').value=S.key;$('#lang').value=S.lang;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;
+  $('#key').value=S.key;$('#nurl').value=S.nurl;$('#nsec').value=S.nsec;$('#lang').value=S.lang;$('#bSqueak').classList.toggle('on',S.squeak);renderVoices();$('#prov').value=S.prov;$('#name').value=S.name;
 }
 $('#moods').innerHTML=MOODS.map(m=>`<button data-m="${m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('');
 function setMood(m,ms){
@@ -556,12 +571,13 @@ async function ask(text,onStart,onSentence){
   const system=`You are Buddy, a small, cheerful robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. You talk out loud, so keep replies short: usually one to three short sentences, and make the first sentence very short. Give longer answers only when they ask for detail. No lists, markdown, emoji or links. Be genuinely helpful, warm and a bit playful. The user's words come from speech recognition, so guess sensibly if a word looks wrong. Reply in the language the user speaks.
 Start every reply with exactly one mood tag in square brackets, chosen from: [happy] [sad] [angry] [wow] [sleepy] [love] [thinking]. If the user asks for a timer or reminder, add a tag like [timer:300] with the seconds right after the mood tag.
 It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})} for the user.`+memPrompt();
-  hist.push({role:'user',content:text});
-  let full='',buf='',started=false;
+  if(text!==null)hist.push({role:'user',content:text});
+  let full='',buf='',started=false;const tools=[];
   const feed=piece=>{
     full+=piece;buf+=piece;
     buf=buf.replace(/\[timer:\s*(\d+)\]/g,(_,x)=>{setTimer(+x);return''});
     buf=buf.replace(/\[(remember|forget|todo|done|plan|note):([^\]]*)\]/gi,(_,k,v)=>{memTag(k.toLowerCase(),v);return''});
+    buf=buf.replace(/\[notion_(search|read|save):([^\]]*)\]/gi,(_,k,v)=>{tools.push([k.toLowerCase(),v.trim()]);return''});
     if(!started){
       const m=buf.match(/^\s*\[(\w+)\]\s*/);
       if(m){started=true;onStart(MOODS.includes(m[1])?m[1]:'happy');buf=buf.slice(m[0].length)}
@@ -599,6 +615,18 @@ It is ${d.toLocaleString([], {weekday:'long',year:'numeric',month:'long',day:'nu
   if(!started)onStart('happy');
   if(clean(buf))onSentence(clean(buf));
   hist.push({role:'assistant',content:full.trim()||'[happy] Okay!'});saveHist();
+  return tools;
+}
+async function runTools(tools){
+  const outs=[];
+  for(const [k,v] of tools){
+    try{
+      if(k==='save'){await notion('append',{text:v,kind:'saved'});outs.push(`Saved to Notion: ${v}`)}
+      else if(k==='search'){const j=await notion('search',{query:v});outs.push(`Notion search "${v}": `+(j.results.length?j.results.map(r=>`${r.title} (edited ${r.edited.slice(0,10)})`).join('; '):'no pages found'))}
+      else if(k==='read'){const j=await notion('read',{id:v});outs.push(j.error?`Notion read "${v}": ${j.error}`:`Notion page "${j.title}":\n${j.text}`)}
+    }catch(e){outs.push(`Notion ${k} "${v}" failed: ${e.message}`)}
+  }
+  return outs.filter(Boolean);
 }
 async function handle(text){
   busy=true;const released=Promise.all([releasing,stopWake()]);wake();caption('"'+text+'"');t0Log=Date.now();log('heard:',text.slice(0,40));
@@ -609,7 +637,14 @@ async function handle(text){
     setMood('thinking');look(4,-3);
     spBegin();let said=false;
     try{
-      await ask(text,m=>{log('brain answered');setMood(m);look(0,0)},t=>{said=true;spAdd(t)});
+      let tools=await ask(text,m=>{log('brain answered');setMood(m);look(0,0)},t=>{said=true;spAdd(t)});
+      for(let round=0;round<2&&tools&&tools.some(t=>t[0]!=='save');round++){
+        setMood('thinking');log('notion:',tools.map(t=>t[0]).join(','));
+        const outs=await runTools(tools);
+        hist.push({role:'user',content:'(Automatic message with tool results, not said by the user)\n'+outs.join('\n\n')+'\nNow answer the user out loud using these results.'});
+        tools=await ask(null,m=>{setMood(m);look(0,0)},t=>{said=true;spAdd(t)});
+      }
+      if(tools&&tools.length&&tools.every(t=>t[0]==='save'))await runTools(tools);
     }catch(e){
       console.error(e);log('brain error',e&&e.status||e);
       const st=e&&e.status;setMood('sad');look(0,0);
@@ -653,6 +688,9 @@ $('#bSound').onclick=()=>{S.sound=!S.sound;save();apply()};
 $('#bMode').onclick=()=>{S.mode=S.mode==='wake'?'chat':'wake';save();apply();startWake()};
 $('#bWake').onclick=()=>{S.wake=!S.wake;save();apply();if(S.wake)startWake();else stopWake()};
 $('#bFull').onclick=goFull;
+$('#nurl').onchange=e=>{S.nurl=e.target.value.trim();save()};
+$('#ncopy').onclick=async()=>{try{await navigator.clipboard.writeText(S.nsec);$('#ncopy').textContent='Copied!'}catch(e){$('#nsec').select()}setTimeout(()=>$('#ncopy').textContent='Copy secret',1500)};
+$('#ntest').onclick=async()=>{$('#nstat').textContent='Checking...';try{const j=await notion('ping',{});$('#nstat').textContent=`Connected as ${j.bot}. Buddy page: ${j.buddyPage||'not set'}.`;speak("Yay, I'm connected to your Notion!")}catch(e){$('#nstat').textContent='Not working: '+e.message}};
 $('#lang').onchange=e=>{S.lang=e.target.value;save();stopWake();setTimeout(startWake,300)};
 $('#bDbg').onclick=()=>{const d=$('#dbg');d.hidden=!d.hidden;$('#bDbg').classList.toggle('on',!d.hidden);d.textContent=LOG.join('\n')};
 $('#vlist').addEventListener('click',e=>{
