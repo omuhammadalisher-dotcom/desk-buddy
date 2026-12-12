@@ -221,9 +221,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v59</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v60</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v59</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v60</small></h2>
   <h3>Lila's look</h3>
   <div class="row" id="look"></div>
   <div class="row"><button id="bLash">Lila eyes (little lashes)</button><button id="bChirp">Signature chirp</button></div>
@@ -305,7 +305,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v59';
+const VER='v60';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -495,17 +495,36 @@ function gesture(k){
 /* "she knows it's you": face-api (free, open source) runs ON THE PHONE. Your face is kept only as a few lists of
    128 numbers on this phone (no photos), and only checked when a face arrives and every couple of minutes. */
 const FA='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15';
-let faceapi=null,frLoading=false,frErr='',who={known:null,at:0,dist:0,busy:null};
+let faceapi=null,frLoading=false,frErr='',frStep='',frP=null,faceErr='',who={known:null,at:0,dist:0,busy:null};
 const FACE=()=>{try{return JSON.parse(localStorage.getItem('buddyFace')||'null')}catch(e){return null}};
 const faceRecReady=()=>!!(S.faceRec&&faceapi&&FACE());
-async function loadFaceRec(){
-  if(faceapi||frLoading)return;frLoading=true;frErr='';
-  try{const m=await import(FA+'/dist/face-api.esm.js');const f=m.default||m;
-    await f.nets.tinyFaceDetector.loadFromUri(FA+'/model');await f.nets.faceLandmark68TinyNet.loadFromUri(FA+'/model');await f.nets.faceRecognitionNet.loadFromUri(FA+'/model');
-    faceapi=f;log('face rec ready')}
-  catch(e){frErr=e.message;log('face rec failed:',e.message)}finally{frLoading=false}
+/* one shared download: everyone who asks waits for the same one (before, a second caller got "not loaded" with no reason) */
+function loadFaceRec(){
+  if(faceapi)return Promise.resolve();if(frP)return frP;
+  frLoading=true;frErr='';
+  frP=(async()=>{
+    const bases=[FA,'https://unpkg.com/@vladmandic/face-api@1.7.15'];let last='';
+    for(const base of bases){try{
+      frStep='downloading the face library';const m=await import(base+'/dist/face-api.esm.js');const f=m.default||m;
+      frStep='downloading face finder';await f.nets.tinyFaceDetector.loadFromUri(base+'/model');
+      frStep='downloading face shape model';await f.nets.faceLandmark68TinyNet.loadFromUri(base+'/model');
+      frStep='downloading face memory model';await f.nets.faceRecognitionNet.loadFromUri(base+'/model');
+      frStep='starting';try{await f.tf.ready()}catch(e){}
+      faceapi=f;frStep='';log('face rec ready from',base,'backend',f.tf&&f.tf.getBackend&&f.tf.getBackend());return}
+    catch(e){last=`${frStep} failed (${base.includes('unpkg')?'backup server':'main server'}): ${e&&e.message||e}`;log('face rec:',last)}}
+    frErr=last;
+  })().finally(()=>{frLoading=false;frP=null});
+  return frP;
 }
+/* if the phone's graphics path breaks the face model, fall back once to the slower but sturdy CPU path */
 async function faceVec(v,size){
+  try{return await faceVec1(v,size)}
+  catch(e){faceErr=(e&&e.message||String(e));log('face model error:',faceErr);
+    const tf=faceapi.tf;if(tf&&tf.getBackend&&tf.getBackend()!=='cpu'){try{await tf.setBackend('cpu');await tf.ready();log('face model: switched to cpu');faceErr+=' (switched to CPU)';return await faceVec1(v,size)}catch(e2){faceErr=e2&&e2.message||String(e2)}}
+    throw e}
+}
+async function faceVec1(v,size){
+  if(!v.videoWidth)throw new Error('the camera picture is empty (0x0)');
   const d=await faceapi.detectSingleFace(v,new faceapi.TinyFaceDetectorOptions({inputSize:size||320,scoreThreshold:.4})).withFaceLandmarks(true).withFaceDescriptor();
   return d?Array.from(d.descriptor):null;
 }
@@ -546,7 +565,7 @@ function setStranger(on,was){
 }
 async function enrollFace(){
   const cam=await faceCam();if(!cam)return "I couldn't open the camera"+(eyesErr?' ('+eyesErr+')':'')+'. Try turning Eyes that see you off and on.';
-  if(!faceapi)await loadFaceRec();if(!faceapi)return 'The face model would not load: '+frErr;
+  if(!faceapi){const st0=$('#fstat');if(st0)st0.textContent='Downloading the face model (about 7 MB, once)...';await loadFaceRec()}if(!faceapi)return 'The face model would not load. Error: '+(frErr||'unknown')+'. Say this error to Claude so it can be fixed.';faceErr='';
   const v=cam.v,samples=[],tr=cam.tr,st=$('#fstat');B.classList.add('watching');$('#watch').lastChild.textContent='Learning your face';
   enrolling=true;try{if(tr)await tr.applyConstraints({width:{ideal:640},height:{ideal:480}})}catch(e){}
   await new Promise(r=>setTimeout(r,600));
@@ -555,8 +574,9 @@ async function enrollFace(){
       if(st)st.textContent=`Learning your face: ${samples.length} of 6 looks${vec?'':' (look straight at the phone, good light)'}...`;
       await new Promise(r=>setTimeout(r,350))}}
   finally{enrolling=false;B.classList.remove('watching');$('#watch').lastChild.textContent='Watching you · tap to stop';try{if(tr)await tr.applyConstraints({width:{ideal:S.gestures?480:320},height:{ideal:S.gestures?360:240}})}catch(e){}}
-  if(samples.length<4)return "I couldn't see your face clearly enough. Look at the phone in good light and try again.";
-  localStorage.setItem('buddyFace',JSON.stringify({samples,at:Date.now()}));S.faceRec=true;save();apply();who={known:true,at:Date.now(),dist:0,busy:null};stranger=false;
+  if(samples.length<4)return faceErr?`The face model crashed while looking (${samples.length} of 6 looks). Error: ${faceErr}. Say this error to Claude so it can be fixed.`:`I only caught ${samples.length} of 6 looks (camera picture ${v.videoWidth}x${v.videoHeight}). Look straight at the phone in good light and try again.`;
+  try{localStorage.setItem('buddyFace',JSON.stringify({samples,at:Date.now()}))}catch(e){return 'I saw your face but could not save it on the phone. Error: '+e.message}
+  S.faceRec=true;save();apply();who={known:true,at:Date.now(),dist:0,busy:null};stranger=false;
   return `Got it, I learned your face from ${samples.length} looks. I only keep numbers, no photos.`;
 }
 /* battery saver: on by choice, or by itself when the phone is under 20% and not charging */
@@ -1761,7 +1781,7 @@ $('#rJour').onchange=e=>{if(hm(e.target.value)!=null)rhSet('jTime',e.target.valu
 $('#rQf').onchange=e=>{if(hm(e.target.value)!=null)rhSet('qFrom',e.target.value)};$('#rQt').onchange=e=>{if(hm(e.target.value)!=null)rhSet('qTo',e.target.value)};
 $('#tBrk').onclick=()=>{closeSet();setTimeout(()=>nudge('break'),600)};$('#tWater').onclick=()=>{closeSet();setTimeout(()=>nudge('water'),600)};$('#tJour').onclick=()=>{closeSet();setTimeout(()=>nudge('journal'),600)};
 function renderFace(){const el=$('#fstat');if(!el||Date.now()-(renderFace.hold||0)<10000)return;const F=FACE();
-  el.textContent=`Face: ${F?'saved ('+F.samples.length+' looks, numbers only, on this phone)':'not saved yet'}${S.faceRec?(faceapi?' · model ready':frLoading?' · loading model':frErr?' · model error: '+frErr.slice(0,60):''):' · recognising is off'}${who.at?` · last check: ${who.known?'you':'not you'} (${who.dist.toFixed(2)}, under 0.50 = you) ${Math.round((Date.now()-who.at)/1000)}s ago`:''}`}
+  el.textContent=`Face: ${F?'saved ('+F.samples.length+' looks, numbers only, on this phone)':'not saved yet'}${S.faceRec?(faceapi?' · model ready':frLoading?' · loading model: '+frStep:frErr?' · model error: '+frErr.slice(0,160):''):' · recognising is off'}${faceErr?' · last face error: '+faceErr.slice(0,120):''}${who.at?` · last check: ${who.known?'you':'not you'} (${who.dist.toFixed(2)}, under 0.50 = you) ${Math.round((Date.now()-who.at)/1000)}s ago`:''}`}
 function renderGest(){const el=$('#gstat');if(!el)return;const ago=t=>t?Math.round((Date.now()-t)/1000)+'s ago':'never';
   const cam=$('#cam'),camTxt=eyesOn&&camStream?`Camera: on (${cam.videoWidth}x${cam.videoHeight}). `:`Camera: off${eyesErr?' (error: '+eyesErr.slice(0,80)+')':''}. `;
   el.textContent=camTxt+(!S.gestures?'Gestures are off.':!S.eyes||!eyesOn?`Gestures can't run because the camera eyes are off${eyesErr?' (camera error: '+eyesErr.slice(0,80)+')':''}${asleepByUser?' while I sleep':''}. Turn on "Eyes that see you".`:`Gestures: ${gStat.state}${gStat.deleg?' ('+gStat.deleg+')':''}${gStat.err?' · error: '+gStat.err.slice(0,60):''} · checks: ${gStat.frames} · hand last seen: ${ago(gStat.lastHand)} · last gesture: ${gStat.last||'none'} ${gStat.last?ago(gStat.lastAt):''} · camera work: ${Math.round(visMs)} ms per check${visMs>70?' (heavy, slowing down)':''}${!faceSeen?' · (I only look for hands while I can see your face)':''}`)}

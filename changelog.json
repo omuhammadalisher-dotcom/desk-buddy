@@ -121,5 +121,16 @@
   "resolves": [
    "remember my face|saving (my|your) face|live video"
   ]
+ },
+ {
+  "v": "v60",
+  "new": [
+   "remember my face now waits for the face model to finish downloading instead of giving up straight away",
+   "if saving your face fails, I say the exact error, and settings shows it under the face buttons",
+   "backup download server and a slower but sturdier fallback if the phone's graphics path trips up the face model"
+  ],
+  "resolves": [
+   "remember my face|face model"
+  ]
  }
 ]
