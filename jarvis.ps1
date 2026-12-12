@@ -63,7 +63,14 @@ Write-Host '   Keep this window open (you can minimise it).' -ForegroundColor Gr
 Write-Host ''
 
 # ---- actions (the only things the buddy can do) ----
-Add-Type -Namespace DB -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e);'
+Add-Type -Namespace DB -Name Keys -MemberDefinition @'
+[DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+'@
 # Which coding apps are open (process names only, nothing else)
 function Activity {
   $names = @('Code', 'Cursor', 'devenv', 'idea64', 'pycharm64', 'WindowsTerminal')
@@ -77,15 +84,29 @@ function Combo([byte[]]$keys) {
   Start-Sleep -Milliseconds 40
   for ($i = $keys.Length - 1; $i -ge 0; $i--) { [DB.Keys]::keybd_event($keys[$i], 0, 2, [UIntPtr]::Zero) }
 }
+function Front-Is($names) {
+  $fp = [uint32]0; [void][DB.Keys]::GetWindowThreadProcessId([DB.Keys]::GetForegroundWindow(), [ref]$fp)
+  if (-not $fp) { return $false }
+  try { return ($names -contains (Get-Process -Id $fp -ErrorAction Stop).ProcessName.ToLower()) } catch { return $false }
+}
 function Tab-Do($what) {
   $map = @{ 'close' = @(0x11, 0x57); 'new' = @(0x11, 0x54); 'reopen' = @(0x11, 0x10, 0x54); 'next' = @(0x11, 0x09); 'previous' = @(0x11, 0x10, 0x09) }
   $w = ($what + '').Trim().ToLower() -replace '^prev$', 'previous' -replace '^open$', 'new' -replace 'restore', 'reopen'
   if (-not $map.ContainsKey($w)) { return 'I can do: close, new, next, previous, reopen' }
-  $br = Get-Process -Name chrome, msedge, firefox, brave, opera -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+  $names = @('chrome', 'msedge', 'firefox', 'brave', 'opera')
+  $br = Get-Process -Name $names -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
   if (-not $br) { return 'no browser window is open' }
-  $ok = (New-Object -ComObject WScript.Shell).AppActivate($br.Id)
-  if (-not $ok) { return "couldn't bring $($br.ProcessName) to the front, so I didn't press anything" }
-  Start-Sleep -Milliseconds 250
+  if (-not (Front-Is $names)) {
+    $h = $br.MainWindowHandle
+    if ([DB.Keys]::IsIconic($h)) { [void][DB.Keys]::ShowWindow($h, 9) }   # 9 = restore from minimised
+    # Windows only lets the app you last used take the front, so tap Alt first (the usual trick), then ask
+    [DB.Keys]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [DB.Keys]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+    [void][DB.Keys]::SetForegroundWindow($h)
+    Start-Sleep -Milliseconds 300
+    if (-not (Front-Is $names)) { [void](New-Object -ComObject WScript.Shell).AppActivate($br.Id); Start-Sleep -Milliseconds 300 }
+  }
+  # only press keys if a browser is really in front, so nothing else gets closed by accident
+  if (-not (Front-Is $names)) { return "couldn't bring $($br.ProcessName) to the front, so I didn't press anything" }
   Combo ([byte[]]$map[$w])
   $done = @{ 'close' = 'closed the tab'; 'new' = 'opened a new tab'; 'reopen' = 'reopened the last closed tab'; 'next' = 'switched to the next tab'; 'previous' = 'switched to the previous tab' }
   return "$($done[$w]) in $($br.ProcessName)"
