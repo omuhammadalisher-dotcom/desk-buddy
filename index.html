@@ -14,7 +14,15 @@ html,body{height:100%;background:var(--bg);overflow:hidden;user-select:none;-web
 body{font:16px/1.4 system-ui,sans-serif;color:var(--eye)}
 #face{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column}
 #head{display:flex;flex-direction:column;align-items:center;transition:transform .7s cubic-bezier(.25,.8,.35,1);will-change:transform}
-#eyes{display:flex;gap:14vmin;position:relative}
+#eyes{display:flex;gap:14vmin;position:relative;transform:translate(var(--gx,0),var(--gy,0));transition:transform .35s ease-out}
+body.dizzy .eye{animation:dizzy .45s ease-in-out infinite alternate}
+body.dizzy .r{animation-delay:-.22s}
+body.dizzy .sp{animation:orbit .5s linear infinite}
+body.dizzy #mouth{animation:wobble .3s ease-in-out infinite alternate}
+@keyframes dizzy{from{transform:rotate(-18deg) translateY(-1vmin)}to{transform:rotate(18deg) translateY(1vmin)}}
+@keyframes orbit{from{transform:rotate(0) translateX(2vmin) rotate(0)}to{transform:rotate(360deg) translateX(2vmin) rotate(-360deg)}}
+@keyframes wobble{from{transform:rotate(-12deg) scaleX(.8)}to{transform:rotate(12deg) scaleX(1.1)}}
+body.facedown{filter:brightness(.15)}
 body.tracking #head{transition-duration:.3s}
 #watch{position:fixed;top:4vmin;left:4vmin;display:flex;align-items:center;gap:.5em;padding:.35em .8em;border-radius:2em;border:0;background:rgba(255,60,90,.18);color:#ff6b8b;font:inherit;font-size:clamp(12px,2.8vmin,16px);opacity:0;pointer-events:none;transition:opacity .3s;z-index:3}
 #watch i{width:.7em;height:.7em;border-radius:50%;background:#ff3b5c;animation:dot 1.2s infinite}
@@ -136,9 +144,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v32</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v33</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v32</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v33</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -197,7 +205,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v32';
+const VER='v33';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
@@ -388,6 +396,58 @@ function stopWatch(){
   if(watchStream){watchStream.getTracks().forEach(t=>t.stop());watchStream=null}
   if(camStream){const t=camStream.getVideoTracks()[0];t&&t.applyConstraints({width:{ideal:320},height:{ideal:240}}).catch(()=>{})}
   log('camera: live eyes off');
+}
+/* ---------- feel: shake, tilt, bumps, upside down, face-down (motion sensors stay on the phone) ---------- */
+let gx=0,gy=0,gz=9.8,shakeHits=[],lastShake=0,lastBump=0,lastSay=0,facedown=false,upside=false,flatFor=0;
+function feelSay(auto,local){
+  /* voice only sometimes, to keep it cute and save the free quota */
+  if(Date.now()-lastSay<20000||busy||asleepByUser)return;
+  lastSay=Date.now();
+  if(lv&&lv.ready)liveText(`(Automatic message, not said by the user: ${auto} React out loud in one very short, cute, funny line.)`);
+  else if(!listening&&Math.random()<.5){busy=true;stopWake().then(()=>speak(local)).then(()=>{busy=false;startWake()})}
+}
+function onMotion(e){
+  const g=e.accelerationIncludingGravity;if(!g||g.x==null)return;
+  const th=((screen.orientation&&screen.orientation.angle)||window.orientation||0)*Math.PI/180;
+  const sx=g.x*Math.cos(th)-g.y*Math.sin(th),sy=g.x*Math.sin(th)+g.y*Math.cos(th);
+  gx=gx*.85+sx*.15;gy=gy*.85+sy*.15;gz=gz*.85+g.z*.15;
+  const a=e.acceleration&&e.acceleration.x!=null?e.acceleration:null;
+  const lin=a?Math.hypot(a.x,a.y,a.z):Math.abs(Math.hypot(g.x,g.y,g.z)-9.8);
+  const now=Date.now();
+  /* shake: several hard jolts within a second */
+  if(lin>13){shakeHits.push(now);shakeHits=shakeHits.filter(t=>now-t<1200)}
+  if(shakeHits.length>=4&&now-lastShake>3000){
+    lastShake=now;shakeHits=[];
+    if(asleep&&!asleepByUser)wake();
+    B.classList.add('dizzy');beep([[900,.06],[700,.06],[1100,.06],[600,.1]]);
+    setTimeout(()=>{B.classList.remove('dizzy');setMood('angry',1200)},2600);
+    feelSay('they just shook you really hard and you are dizzy!',['Whoa whoa whoa! Everything is spinning!','Hey! My eyes are going round and round!','Woah, I am so dizzy!'][Math.floor(Math.random()*3)]);
+    return;
+  }
+  /* bump or being picked up: one smaller jolt */
+  if(lin>4.5&&lin<13&&now-lastBump>4000&&now-lastShake>3000&&!busy){
+    lastBump=now;if(asleep&&!asleepByUser)wake();
+    if(!B.classList.contains('dizzy')){setMood('wow',1100);look(0,-2);setTimeout(()=>look(0,0),900)}
+  }
+}
+setInterval(()=>{
+  /* face-down on the table: go dark and sleep (mic and camera off), flip back to wake */
+  const down=gz<-8;
+  if(down&&!facedown){facedown=true;B.classList.add('facedown');if(!asleepByUser){log('feel: face-down, sleeping');goSleep()}}
+  else if(!down&&facedown&&gz>-4){facedown=false;B.classList.remove('facedown');if(asleepByUser){log('feel: face-up, waking');wakeUp()}}
+  /* upside down: complain */
+  const up=gy<-6.5&&Math.abs(gz)<7;
+  if(up&&!upside){upside=true;B.classList.add('upside');setMood('angry');feelSay('they turned you upside down!',['Hey! Put me back, I am upside down!','Whoa, the world is upside down!'][Math.floor(Math.random()*2)])}
+  else if(!up&&upside&&gy>-2){upside=false;B.classList.remove('upside');setMood('happy',1200)}
+  /* tilt: eyes roll toward the low side */
+  if(!faceSeen&&!upside&&Math.abs(gz)<8.5){
+    const tx=Math.max(-1,Math.min(1,-gx/7)),ty=Math.max(-1,Math.min(1,(9.8-gy)/14));
+    B.style.setProperty('--gx',(tx*4).toFixed(2)+'vmin');B.style.setProperty('--gy',(ty*2).toFixed(2)+'vmin');
+  }else{B.style.setProperty('--gx','0');B.style.setProperty('--gy','0')}
+},250);
+async function startFeel(){
+  try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission()}catch(e){}
+  window.addEventListener('devicemotion',onMotion);
 }
 function stopEyes(){eyesOn=false;B.classList.remove('tracking');clearTimeout(eyesT);if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;faceSeen=false}
 let ex=0,ey=0,sleepyShown=false;
@@ -1232,7 +1292,7 @@ $('#gate').addEventListener('click',()=>{
   try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
   goFull();keepAwake();
   if(S.v.startsWith('k:'))ttsWorker().postMessage({id:0,text:''});
-  weather();if(S.eyes)startEyes();
+  weather();if(S.eyes)startEyes();startFeel();
   if(MEM.greeted!==today()&&(S.key||S.city)&&!S.eyes){MEM.greeted=today();saveMem();
     setTimeout(()=>{if(!busy&&!listening)briefing()},1500)}
   refreshNotionIndex();
