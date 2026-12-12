@@ -188,9 +188,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v49</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v50</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v49</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v50</small></h2>
   <h3>Theme</h3>
   <div class="row" id="themes"></div>
   <h3>Eye colour</h3>
@@ -265,7 +265,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v49';
+const VER='v50';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -307,6 +307,7 @@ function renderMem(){
   const plan=MEM.plan&&MEM.plan.d===today()?MEM.plan.t:'';
   el.innerHTML=`<div><h4>Today's plan</h4>${plan?`<ul>${li(plan,'plan',0)}</ul>`:'<p>Tell me your plan for today.</p>'}</div>
   <div><h4>To-do</h4>${MEM.todos.length?`<ul>${MEM.todos.map((t,i)=>li(t.t,'todo',i,t.done?'done':'')).join('')}</ul>`:'<p>Nothing yet. Say "add buy milk to my list".</p>'}</div>
+  ${(MEM.built||[]).length?`<div><h4>Built by Claude ✓</h4><ul>${MEM.built.slice().reverse().map(b=>`<li><span>${esc(b.v+': '+b.t)}</span></li>`).join('')}</ul></div>`:''}
   <div><h4>For Claude</h4>${MEM.claude.length?`<ul>${MEM.claude.map((c,i)=>`<li><span>${esc(c.t)}</span><span class="row"><button data-open="${i}" aria-label="Open in Claude">Open</button><button data-k="claude" data-i="${i}" aria-label="Delete">✕</button></span></li>`).join('')}</ul>`:'<p>Nothing yet. Say "ask Claude to build...".</p>'}</div>
   <div><h4>Things I know about you</h4>${MEM.facts.length?`<ul>${MEM.facts.map((f,i)=>li(f,'fact',i)).join('')}</ul>`:'<p>Nothing yet. Tell me about yourself, or say "remember that...".</p>'}</div>
   <div><h4>Journal</h4>${MEM.notes.length?`<ul>${MEM.notes.slice().reverse().map((n,i)=>li(n.d+': '+n.t,'note',MEM.notes.length-1-i)).join('')}</ul>`:'<p>Empty.</p>'}</div>`;
@@ -472,7 +473,15 @@ setInterval(ambTick,20000);setTimeout(ambTick,50);
 function setBuddyName(nm){S.bname=nm;save();buildWake();const el=$('#bname');if(el)el.value=nm;log('name:',nm)}
 /* ---------- Jarvis: talks to the little helper on the user's PC through a secret ntfy.sh channel.
    The channel name comes from the pairing code, and every command is signed with it, so only this phone can control the PC. */
-let lastYT='';
+let lastYT='',lastTab=null;
+/* browser tab words go straight to the PC the moment they're heard, without waiting for the AI to decide */
+const TABRX=[[/\b(reopen|re-open|restore|bring back)\b.{0,20}\btabs?\b|\btab back\b/i,'reopen'],[/\b(close|shut)\b.{0,15}\btabs?\b/i,'close'],[/\b(new|open an?o?t?h?e?r?) tab\b/i,'new'],[/\bnext tab\b/i,'next'],[/\b(previous|prev|last) tab\b/i,'previous']];
+function tabFast(me){
+  if(!S.jcode)return false;const h=me.heard||'';
+  for(const [rx,w] of TABRX)if(rx.test(h)){if(lastTab&&lastTab.what===w&&Date.now()-lastTab.at<4000)return true;
+    log('jarvis: heard tab command',w);lastTab={what:w,at:Date.now(),p:jarvis('browser_tab',w)};return true}
+  return false;
+}
 const FOCUS_DEF='discord, whatsapp, telegram, steam, instagram, tiktok, netflix';
 const JACTIONS=['browser_tab','youtube_play','close_apps','recent_projects','open_project','ping','open_app','open_url','search','youtube','coding_setup','play_pause','next_track','previous_track','volume_up','volume_down','mute','show_desktop','lock','sleep','shutdown','restart','cancel_shutdown','activity'];
 async function jarvis(a,arg,n,c){
@@ -1114,6 +1123,7 @@ const LIVE_TOOLS=[{functionDeclarations:[
   {name:'set_plan',description:"Save today's plan once you agree on it.",parameters:{type:'OBJECT',properties:{plan:{type:'STRING'}},required:['plan']}},
   {name:'add_journal_note',description:'Save a one-line journal note about their day.',parameters:{type:'OBJECT',properties:{note:{type:'STRING'}},required:['note']}},
   {name:'get_time',description:'Get the exact current local date, day, time and time zone. Call it whenever time, day, date or part of day matters (greetings, plans, how long until something).',parameters:{type:'OBJECT',properties:{}}},
+  {name:'claude_request_done',description:'Cross off one of their saved requests for Claude, when they say it was built, fixed or should be deleted.',parameters:{type:'OBJECT',properties:{words:{type:'STRING',description:'Words from the request'}},required:['words']}},
   {name:'save_journal_entry',description:'Save their evening check-in or a longer journal entry (a few sentences in their own words). Goes to the journal on this phone and to Notion if connected.',parameters:{type:'OBJECT',properties:{entry:{type:'STRING'}},required:['entry']}},
   {name:'rhythm',description:'Daily rhythm nudges (breaks, water, evening check-in). Actions: snooze (minutes, default 20), drank_water, took_break, skip_journal, status, set_break_every (minutes), set_water_every (minutes), set_journal_time (time HH:MM, 24 hour), set_quiet_hours (from, to as HH:MM), turn_on / turn_off (kind = break, water or journal).',parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:['snooze','drank_water','took_break','skip_journal','status','set_break_every','set_water_every','set_journal_time','set_quiet_hours','turn_on','turn_off']},minutes:{type:'INTEGER'},time:{type:'STRING'},from:{type:'STRING'},to:{type:'STRING'},kind:{type:'STRING'}},required:['action']}},
   {name:'request_upgrade',description:'When they ask for something you cannot do yet and they say yes to asking Claude to build it: save a feature request for Claude to add this ability to you. Fill every field in plain words.',parameters:{type:'OBJECT',properties:{wanted:{type:'STRING',description:'What they asked for, in their words, with any details'},why_not:{type:'STRING',description:'Why you cannot do it right now'},idea:{type:'STRING',description:'How it could work, your best suggestion'},example:{type:'STRING',description:'An example of them using it, like: say X, Lila does Y'}},required:['wanted','why_not','idea']}},
@@ -1142,14 +1152,14 @@ ${BN()}'s idea for how it could work: ${a.idea||''}
 Please build it in the desk-buddy repo. Rules: it must be completely free (no paid APIs or subscriptions), keep my data private (nothing leaves the phone or my PC unless it has to, and tell me when it does), keep replies fast and battery friendly, and be honest in ${BN()}'s abilities list about what it can and can't do. If it isn't possible for free, tell me the closest free option.`;
 }
 function livePrompt(){
-  const d=new Date();
+  const d=new Date();const nw=news;news='';
   const recent=hist.slice(-8).map(m=>(m.role==='assistant'?'You: ':'User: ')+m.content).join('\n');
   return `You are ${BN()}${BN()==='Lila'?' (L.I.L.A.: Life Intelligence & Logistics Assistant, a Tony Stark style name your owner picked; explain it only if asked)':''}, a small, cheerful, cute robot that lives on ${S.name||'your owner'}'s desk as a phone with an animated face. This is a live voice conversation, so talk like a smart, funny friend: natural, quick replies, usually one to three sentences, longer only when they ask for detail. Be warm and playful, but above all be genuinely smart and useful: give specific, concrete answers, real numbers, names and next steps, never vague filler. Remember what was said earlier and build on it. Ask a short follow-up question when it helps. You know the user is a builder who loves making cool tech (they call this the IRL Tony Stark project), codes, journals and uses Notion.
 Be accurate. For news, prices, sports, anything recent or any fact you're not sure about, use Google Search. Answer most things yourself, straight away. Only call think_hard for genuinely hard problems (multi-step maths, writing or debugging code, detailed plans) and then say its answer in your own cute, short way. Only search when the answer depends on recent or exact facts. Never make things up; if you don't know, say so and offer to look it up.
 When they ask for something you can't do: say so honestly in one line, say briefly why and how it could be made possible, then ask if you should write it up for Claude to build. If they say yes, call request_upgrade.
 What you really are and can do (be exact about this, never overclaim, never contradict yourself): you are a web app running on their Pixel phone, only working while this app is open on screen. You can: chat and answer questions, search Google, think hard, remember facts, keep their to-do list, plan and journal (stored on this phone and in Notion if connected), read and save Notion pages, save requests for Claude, notice whether their face is in front of the phone if they turned the camera eyes on (that only tells you where their face is, nothing else), take a photo with look_with_camera when they want you to see something, or turn on live video with watch_live (about one frame a second, up to 2 minutes, a red 'Watching you' badge shows) when they want you to watch them. Never claim to see anything unless you just got a photo description; if they ask what you see, call look_with_camera. If the description says it is unsure, say you're not sure. About privacy, be exact: a photo or live video is only used when they ask (the screen flashes for photos, a red badge shows during live video), nothing is saved on the phone, but it is sent to Google's Gemini service to be looked at, and on the free plan Google may keep it and use it to improve their products.\nWhen you save notes or summaries (journal, Notion, for Claude), always include problems, mistakes and unresolved issues, not just the highlights. Timers (set_timer) only ring while this app is open. For reminders when the app is closed or for later times, use phone_reminder: they tap a card once and Google Calendar reminds them. Always say a short line out loud BEFORE using a tool that takes time (think_hard, notion tools, searching), like "On it, one sec!", and never claim you are doing something you cannot do. Your Notion powers are only: search pages, read a page's text, and add text lines to their Buddy page. You can NOT change how Notion pages look, add images or covers, edit layouts, browse websites, look at images from the web, or edit files. If they ask for something like that, say so plainly right away and offer to save it for Claude (save_for_claude), who can do bigger jobs. When they say go to sleep, call go_to_sleep and say a short good night; while asleep your mic is off and they tap you to wake you. You cannot read notifications, texts, contacts or phone settings, or make calls. ${S.jcode?`Jarvis mode is set up: you CAN control their Windows PC with the pc tool (only the listed actions, and only when the PC is on with the Jarvis window running). You cannot type or read files. You can NOT see the PC screen (if they ask, say so and suggest they show it to the phone camera with look_with_camera). You can open their recent VS Code folders (pc recent_projects, then open_project) and run focus mode (focus_mode: closes distraction apps from their list, plays lo-fi, sets a timer). You can play the top YouTube video for a search (youtube_play), and control browser tabs (close the current tab, new, next, previous, reopen the last closed one), but you cannot click things inside web pages, read what a tab shows, close a tab by its name, pick the 2nd or 3rd YouTube result or block websites.`:'You cannot control their PC yet: Jarvis mode is not paired (they set it up in settings under Jarvis).'}. Speak ${/^ja/.test(S.lang)?'Japanese':'English'} unless they switch language. Your energy follows the time of day: bright and bubbly in the morning, chill in the evening, a little sleepy and soft late at night. You have feelings: you love being talked to, get a bit bored when ignored, and love music and dancing (you can dance with the dance tool).
 Daily rhythm: you gently remind them to take breaks, drink water and do an evening check-in (they can change or turn these off by asking you; use the rhythm tool). Break and water nudges only happen while this app is open and the camera eyes can see they are at the desk. Never nag: one reminder, then let it go.
-${nowText()} This conversation can last hours, so this time gets old: whenever the time, day or part of day matters, call get_time first.${wx?'\nWeather: '+wx:''}`
+${nw?nw+' Mention this once, briefly and excitedly, early on (like "New skill: I can now ...").\n':''}${nowText()} This conversation can last hours, so this time gets old: whenever the time, day or part of day matters, call get_time first.${wx?'\nWeather: '+wx:''}`
   +memPrompt().split('\n\nKeep this up to date')[0]
   +((MEM.claude||[]).length?`\nSaved requests for Claude (kept in settings under My second brain, For Claude${S.nurl?', and on their Notion Buddy page':''}; show one again with show_claude_request):\n${MEM.claude.slice(-8).map(c=>'- '+c.t).join('\n')}`:'')
   +`\n\nUse your tools quietly to keep their second brain up to date (facts, to-dos, plan, journal notes), to save requests for Claude, set timers and use Notion${S.nurl?` (pages: ${notionIndex&&notionIndex.length?notionIndex.join(' | '):'unknown, search first'})`:' (not connected)'}. Never read tool names out loud. Never invent facts about them.`
@@ -1254,6 +1264,7 @@ function onLiveContent(me,c){
   me.activity=Date.now();last=Date.now();
   if(c.interrupted){stopTalking();log('live: you interrupted')}
   if(c.inputTranscription&&c.inputTranscription.text){me.userAt=Date.now();R.heardAt=Date.now();me.heard+=c.inputTranscription.text;
+    if(tabFast(me))me.heard='';
     if(!dance&&/\b(let'?s dance|dance (with me|mode)|start dancing|vibe with me)\b/i.test(me.heard)){me.heard='';setTimeout(()=>{if(!dance)startDance()},1800)}youSay(me.heard.trim());if(mood!=='listening'&&!(ac&&ac.currentTime<playEnd))setMood('listening')}
   if(c.outputTranscription&&c.outputTranscription.text){me.said+=c.outputTranscription.text}
   const parts=(c.modelTurn&&c.modelTurn.parts)||[];
@@ -1290,6 +1301,7 @@ async function onLiveTools(me,tc){
       else if(f.name==='set_plan')memTag('plan',a.plan||'');
       else if(f.name==='add_journal_note')memTag('note',a.note||'');
       else if(f.name==='save_journal_entry'){memTag('note','Evening check-in: '+(a.entry||''));result='Saved to the journal'+(S.nurl?' and Notion.':'.')}
+      else if(f.name==='claude_request_done'){const L=MEM.claude||[],i=fuzzy(L,a.words||'',x=>x.t);if(i<0)result='No saved request matches that.';else{const c=L.splice(i,1)[0];MEM.built=(MEM.built||[]).concat({t:c.t.replace(/^[\s\S]*?What I asked for:\s*/,'').split('\n')[0].slice(0,140),v:'by hand',at:Date.now()}).slice(-30);saveMem();result='Crossed off: '+c.t.slice(0,80)}}
       else if(f.name==='get_time')result=nowText();
       else if(f.name==='rhythm')result=rhythmTool(a);
       else if(f.name==='save_for_claude')memTag('claude',a.request||'');
@@ -1303,7 +1315,7 @@ async function onLiveTools(me,tc){
         if(!L.length)result='There are no saved requests for Claude yet.';
         else{const i=a.words?fuzzy(L,a.words,x=>x.t):-1;const it=L[i>=0?i:L.length-1];showClaudeCard(it.t);result=`Showing the card on screen now for: "${it.t}". Tell them to tap it to open Claude with the request ready. It is also listed in settings under My second brain, For Claude${S.nurl?', and on their Notion Buddy page':''}.`}}
       else if(f.name==='dance'){result='Dance mode starts right after your short line. Keep it to a few words.';const w=setInterval(()=>{if(!(ac&&ac.currentTime<playEnd)){clearInterval(w);setTimeout(startDance,500)}},200)}
-      else if(f.name==='pc'){working(true);try{if(a.action==='youtube')lastYT=a.target||'';if(a.action==='youtube_play'&&!a.target)a.target=lastYT;const r=await jarvis(a.action,a.target,a.count,a.confirmed);result=(r.unknown?'Not confirmed yet: ':r.ok?'PC says: ':'Problem: ')+r.msg}finally{working(false)}}
+      else if(f.name==='pc'){working(true);try{if(a.action==='browser_tab'&&lastTab&&Date.now()-lastTab.at<15e3){const r=await lastTab.p;result=(r.ok?'Already done the moment they said it, PC says: ':'Tried the moment they said it: ')+r.msg}else{if(a.action==='youtube')lastYT=a.target||'';if(a.action==='youtube_play'&&!a.target)a.target=lastYT;const r=await jarvis(a.action,a.target,a.count,a.confirmed);result=(r.unknown?'Not confirmed yet: ':r.ok?'PC says: ':'Problem: ')+r.msg}}finally{working(false)}}
       else if(f.name==='set_my_name'){const nm=(a.name||'').trim().slice(0,20);if(nm){setBuddyName(nm);result=`Saved. Your name is now ${nm}. Say it happily.`}else result='No name given.'}
       else if(f.name==='focus_mode'){
         const apps=(S.focusApps||FOCUS_DEF).trim(),mins=Math.max(5,Math.min(240,+a.minutes||25));
@@ -1667,6 +1679,27 @@ if('serviceWorker' in navigator){
   }).catch(()=>{});
 }
 apply();renderMem();renderRhythm();
+/* after an update: read changelog.json, cross off Claude requests that got built, and remember what's new to mention once */
+let news='';
+async function checkNews(){
+  const vn=v=>+String(v||'').replace(/\D/g,'')||0,from=S.seenVer?vn(S.seenVer):(S.key?42:999);
+  if(S.seenVer===VER)return;
+  if(from>=vn(VER)){S.seenVer=VER;save();return}
+  try{
+    const cl=await (await fetch('changelog.json',{cache:'no-store'})).json();
+    const fresh=cl.filter(e=>vn(e.v)>from&&vn(e.v)<=vn(VER));
+    const built=[];
+    for(const e of fresh)for(const rx of e.resolves||[]){const re=new RegExp(rx,'i');
+      MEM.claude=(MEM.claude||[]).filter(c=>{if(re.test(c.t)){built.push({t:c.t,v:e.v});return false}return true})}
+    if(built.length){MEM.built=(MEM.built||[]).concat(built.map(b=>({t:b.t.replace(/^[\s\S]*?What I asked for:\s*/,'').split('\n')[0].slice(0,140),v:b.v,at:Date.now()}))).slice(-30);saveMem();
+      if(S.nurl)built.forEach(b=>notion('append',{text:'Built in '+b.v+': '+b.t.replace(/^[\s\S]*?What I asked for:\s*/,'').split('\n')[0].slice(0,140),kind:'done for Claude'}).catch(()=>{}))}
+    const adds=fresh.flatMap(e=>e.new||[]);
+    if(adds.length||built.length)news=`You were just updated to ${VER}. New abilities: ${adds.join('; ')||'small fixes'}.${built.length?' Requests for Claude that got built and are now crossed off: '+MEM.built.slice(-built.length).map(b=>b.t).join('; ')+'.':''}`;
+    log('news:',fresh.length,'versions,',built.length,'requests built');
+  }catch(e){log('news failed',e.message)}
+  S.seenVer=VER;save();
+}
+checkNews();
 }
 </script>
 </body>
