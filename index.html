@@ -15,6 +15,7 @@ body{font:16px/1.4 system-ui,sans-serif;color:var(--eye)}
 #face{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column}
 #head{display:flex;flex-direction:column;align-items:center;transition:transform .7s cubic-bezier(.25,.8,.35,1);will-change:transform}
 #eyes{display:flex;gap:14vmin;position:relative}
+body.tracking #head{transition-duration:.3s}
 .eye{position:relative;width:24vmin;height:29vmin;border-radius:50%;background:var(--eye);transform:translateZ(0);transition:height .35s ease,width .35s ease,background .4s;will-change:transform}
 .eye.shut{animation:blink .17s ease-in-out}
 @keyframes blink{50%{transform:scaleY(.08)}}
@@ -128,9 +129,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v26</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v27</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v26</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v27</small></h2>
   <h3>Eye colour</h3>
   <div class="sw" id="cols"></div>
   <div class="row">
@@ -187,7 +188,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v26';
+const VER='v27';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const MOODS=['happy','sad','angry','wow','sleepy','love','thinking'];
@@ -315,28 +316,36 @@ async function startEyes(){
       faceDet=await FaceDetector.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',delegate:'CPU'},runningMode:'VIDEO',minDetectionConfidence:.6});
     }
     log('eyes on');
-    eyesT=setInterval(()=>eyesTick(v),280);
+    const loop=()=>{if(!eyesOn)return;eyesTick(v);eyesT=setTimeout(loop,faceSeen?220:650)};loop();
   }catch(e){log('camera failed:',e.message);eyesOn=false;S.eyes=false;save();apply();caption("I couldn't open the camera.",2500)}
 }
-function stopEyes(){eyesOn=false;clearInterval(eyesT);if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;faceSeen=false}
+function stopEyes(){eyesOn=false;B.classList.remove('tracking');clearTimeout(eyesT);if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;faceSeen=false}
+let ex=0,ey=0,sleepyShown=false;
 function eyesTick(v){
   if(!faceDet||v.readyState<2||document.hidden)return;
   let r;try{r=faceDet.detectForVideo(v,performance.now())}catch(e){return}
   const f=r.detections&&r.detections[0];
   if(f){
     const b=f.boundingBox,x=(b.originX+b.width/2)/v.videoWidth,y=(b.originY+b.height/2)/v.videoHeight;
-    const was=faceSeen;faceSeen=true;lastFace=Date.now();
-    if(!dragging)look((0.5-x)*16,(y-0.45)*12);
+    const was=faceSeen;faceSeen=true;lastFace=Date.now();B.classList.add('tracking');
+    /* smooth the movement so the eyes glide instead of jumping */
+    const tx=(0.5-x)*16,ty=(y-0.45)*12;
+    ex=was?ex*.55+tx*.45:tx;ey=was?ey*.55+ty*.45:ty;
+    if(!dragging&&!B.classList.contains('working'))look(ex,ey);
     if(!was){
       const away=Date.now()-absentSince;
-      if(away>3*60e3&&!busy&&!listening&&!lv&&!asleepByUser){
-        if(asleep)wake();
+      log('eyes: I see you'+(away>6e4?` (away ${Math.round(away/6e4)} min)`:''));
+      if(sleepyShown&&mood==='sleepy')setMood('');sleepyShown=false;
+      if(asleep&&!asleepByUser){wake()}
+      if(away>3*60e3&&!busy&&!listening&&!asleepByUser&&!(ac&&ac.currentTime<playEnd)){
         if(MEM.greeted!==today()&&S.key){MEM.greeted=today();saveMem();briefing()}
-        else{const hi=['Welcome back!','Hey, you are back!','Hi again!','There you are!'];busy=true;stopWake().then(()=>{setMood('happy');beep(SND.happy);return speak(hi[Math.floor(Math.random()*hi.length)])}).then(()=>{setMood('');busy=false;startWake()})}
+        else if(isLive())startLive(`(Automatic message, not said by the user: the camera sees they just came back to the desk after about ${Math.round(away/6e4)} minutes. Greet them warmly in one short, cute line. Don't mention the camera.)`);
+        else if(!lv){const hi=['Welcome back!','Hey, you are back!','Hi again!','There you are!'];busy=true;stopWake().then(()=>{setMood('happy');beep(SND.happy);return speak(hi[Math.floor(Math.random()*hi.length)])}).then(()=>{setMood('');busy=false;startWake()})}
       }
     }
     last=Date.now();
-  }else if(faceSeen&&Date.now()-lastFace>4000){faceSeen=false;absentSince=lastFace;look(0,0)}
+  }else if(faceSeen&&Date.now()-lastFace>4000){faceSeen=false;B.classList.remove('tracking');absentSince=lastFace;look(0,0);log('eyes: you left')}
+  else if(!faceSeen&&!asleep&&!busy&&!lv&&!sleepyShown&&Date.now()-lastFace>90e3&&lastFace){sleepyShown=true;setMood('sleepy')}
 }
 let notionIndex=null,notionIndexAt=0;
 async function refreshNotionIndex(){
@@ -358,11 +367,11 @@ let dragging=false,holdT,down=null,lastTap=0,tapT=null;
 let asleepByUser=false,sleepAfterSpeak=false;
 /* sleep: finish talking, then the mic turns fully off (unless "Hear 'Hey buddy' while asleep" is on). A tap wakes it. */
 function goSleep(){
-  asleepByUser=true;stopLive();stopWake();ear(false);
+  asleepByUser=true;stopLive();stopWake();ear(false);stopEyes();
   setTimeout(()=>{asleep=true;setMood('');look(0,3);B.classList.add('asleep');beep(SND.sleep);if(S.sleepEar)startWake()},300);
 }
 function wakeUp(){
-  asleepByUser=false;wake();setMood('happy',1200);last=Date.now();
+  asleepByUser=false;wake();setMood('happy',1200);last=Date.now();if(S.eyes)startEyes();
   if(isLive())startLive();else startWake();
 }
 let mood='',moodT,last=Date.now(),asleep=false,ac,busy=false,listening=false;
@@ -642,7 +651,7 @@ function startWake(){
       if(!t)continue;
       if(needWake()){
         if(!m)continue;
-        if(!armed){armed=true;asleepByUser=false;wake();setMood('wow');look(0,0);beep(SND.listen)}
+        if(!armed){armed=true;if(asleepByUser&&S.eyes)startEyes();asleepByUser=false;wake();setMood('wow');look(0,0);beep(SND.listen)}
         const rest=t.slice(m.index+m[0].length).replace(/^[\s,.!?]+/,'');
         if(rest)youSay(rest);
         if(res.isFinal){done=true;log('heard (wake):',t.slice(0,40));releasing=stopWake();setMood('');if(rest.split(/\s+/).length>=2)handle(rest);else releasing.then(()=>listen(true));return}
@@ -1141,7 +1150,7 @@ $('#gate').addEventListener('click',()=>{
   $('#gate').remove();last=Date.now();setMood('happy',1400);beep(SND.wake);
   if(isLive())startLive();else startWake();
 });
-window.buddyTest=t=>handle(t);
+window.buddyTest=t=>handle(t);window.buddyAway=ms=>{absentSince=Date.now()-ms};
 /* auto-update: check for a new version every 2 minutes and reload when the buddy is idle */
 async function checkUpdate(){
   try{
