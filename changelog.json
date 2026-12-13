@@ -5,7 +5,8 @@
    "gentle break, water and evening check-in nudges (daily rhythm)",
    "writing build requests for Claude when I can't do something"
   ],
-  "resolves": []
+  "resolves": [],
+  "at": "2026-12-12T07:27:44+00:00"
  },
  {
   "v": "v44",
@@ -16,7 +17,8 @@
   "resolves": [
    "focus mode",
    "recent (vs ?code )?projects"
-  ]
+  ],
+  "at": "2026-12-12T07:52:46+00:00"
  },
  {
   "v": "v46",
@@ -25,7 +27,8 @@
   ],
   "resolves": [
    "youtube[\\s\\S]*(first|specific|result)|(first|specific)[\\s\\S]*youtube"
-  ]
+  ],
+  "at": "2026-12-12T08:07:59+00:00"
  },
  {
   "v": "v47",
@@ -34,7 +37,8 @@
   ],
   "resolves": [
    "feedback[\\s\\S]*(jarvis|pc)|(jarvis|pc)[\\s\\S]*feedback|connection attempts fail"
-  ]
+  ],
+  "at": "2026-12-12T08:15:56+00:00"
  },
  {
   "v": "v48",
@@ -43,7 +47,8 @@
   ],
   "resolves": [
    "\\btabs?\\b"
-  ]
+  ],
+  "at": "2026-12-12T08:34:38+00:00"
  },
  {
   "v": "v49",
@@ -53,7 +58,8 @@
   ],
   "resolves": [
    "what time|time zone|timezone|wrong time|saturday morning"
-  ]
+  ],
+  "at": "2026-12-12T08:41:32+00:00"
  },
  {
   "v": "v50",
@@ -62,7 +68,8 @@
   ],
   "resolves": [
    "already (fixed|built)|delete the (nodes|requests)|mark[\\s\\S]*done"
-  ]
+  ],
+  "at": "2026-12-12T08:44:11+00:00"
  },
  {
   "v": "v51",
@@ -71,7 +78,8 @@
   ],
   "resolves": [
    "in-page media|play video within browser|what they're watching|name of what (they|I)'?r?e? watching"
-  ]
+  ],
+  "at": "2026-12-12T08:54:31+00:00"
  },
  {
   "v": "v52",
@@ -81,7 +89,8 @@
   ],
   "resolves": [
    "accessor(y|ies)|signature (chirp|look)"
-  ]
+  ],
+  "at": "2026-12-12T09:03:47+00:00"
  },
  {
   "v": "v53",
@@ -90,7 +99,8 @@
   ],
   "resolves": [
    "hand gestures?|thumbs? up|wave to"
-  ]
+  ],
+  "at": "2026-12-12T09:13:39+00:00"
  },
  {
   "v": "v56",
@@ -99,7 +109,8 @@
   ],
   "resolves": [
    "recogni[sz]e (my|your) face|knows? it'?s (me|you)|face recognition"
-  ]
+  ],
+  "at": "2026-12-12T09:54:58+00:00"
  },
  {
   "v": "v58",
@@ -110,7 +121,8 @@
   ],
   "resolves": [
    "gesture back|show(s)? (it|the gesture) back|camera button|save (my|your) face"
-  ]
+  ],
+  "at": "2026-12-12T12:34:59+00:00"
  },
  {
   "v": "v59",
@@ -120,7 +132,8 @@
   ],
   "resolves": [
    "remember my face|saving (my|your) face|live video"
-  ]
+  ],
+  "at": "2026-12-12T12:40:45+00:00"
  },
  {
   "v": "v60",
@@ -131,7 +144,8 @@
   ],
   "resolves": [
    "remember my face|face model"
-  ]
+  ],
+  "at": "2026-12-12T12:48:05+00:00"
  },
  {
   "v": "v61",
@@ -142,7 +156,8 @@
   ],
   "resolves": [
    "pomodoro|focus buddy|focus (timer|session|rounds?)"
-  ]
+  ],
+  "at": "2026-12-12T12:56:36+00:00"
  },
  {
   "v": "v62",
@@ -153,7 +168,8 @@
   ],
   "resolves": [
    "wrap.?up|daily (summary|recap|journal)|evening check.?in|how (was|did) my week"
-  ]
+  ],
+  "at": "2026-12-12T13:07:20+00:00"
  },
  {
   "v": "v63",
@@ -164,7 +180,8 @@
   ],
   "resolves": [
    "volume|lock (my )?(pc|computer)|open (any|other|more) apps?|mood|how (i|I) feel|check(s)? in on me"
-  ]
+  ],
+  "at": "2026-12-12T13:11:53+00:00"
  },
  {
   "v": "v64",
@@ -174,13 +191,27 @@
    "no more fake 'welcome back' after you switch apps on the phone",
    "moods and focus rounds also work if live talk is down and I'm using my backup brain"
   ],
-  "resolves": []
+  "resolves": [],
+  "at": "2026-12-12T13:22:44+00:00"
  },
  {
   "v": "v66",
   "new": [
    "back to just me: the pet Pip was removed (you dropped the watch idea)"
   ],
-  "resolves": []
+  "resolves": [],
+  "at": "2026-12-13T02:23:56+00:00"
+ },
+ {
+  "v": "v67",
+  "at": "2026-12-13T02:45:00+00:00",
+  "new": [
+   "I can look at your PC screen when you ask: open my PC eye page on the PC (I can open it for you), click Share my screen once, then ask 'what's on my screen?'. One picture per ask, encrypted, and you see each one on that page",
+   "I can paste a saved request for Claude straight into the Claude app on your PC (it's pasted, not sent: you press Enter). There's also a PC button next to each request in settings",
+   "I keep your Notion Buddy page tidy: finished requests for Claude are removed and I stop adding 'done' notes. Say 'tidy my Notion' any time"
+  ],
+  "resolves": [
+   "see (the|my) pc screen|smart home|paste .*claude|claude desktop"
+  ]
  }
 ]

@@ -93,6 +93,27 @@ function Front-Is($names) {
   if (-not $fp) { return $false }
   try { return ($names -contains (Get-Process -Id $fp -ErrorAction Stop).ProcessName.ToLower()) } catch { return $false }
 }
+function Focus-Win($br, $names) {
+  if (-not (Front-Is $names)) {
+  $h = $br.MainWindowHandle
+  if ([DB.Keys]::IsIconic($h)) { [void][DB.Keys]::ShowWindow($h, 9) }   # 9 = restore from minimised
+  # Windows only lets the app you last used take the front, so tap Alt first (the usual trick), then ask
+  [DB.Keys]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [DB.Keys]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+  [void][DB.Keys]::SetForegroundWindow($h)
+  Start-Sleep -Milliseconds 300
+  if (-not (Front-Is $names)) { [void](New-Object -ComObject WScript.Shell).AppActivate($br.Id); Start-Sleep -Milliseconds 300 }
+  if (-not (Front-Is $names)) {
+    # borrow the current front window's input queue for a moment, which Windows allows to hand over the front
+    $fp = [uint32]0; $ft = [DB.Keys]::GetWindowThreadProcessId([DB.Keys]::GetForegroundWindow(), [ref]$fp); $me = [DB.Keys]::GetCurrentThreadId()
+    [void][DB.Keys]::AttachThreadInput($me, $ft, $true)
+    [void][DB.Keys]::BringWindowToTop($h); [void][DB.Keys]::SetForegroundWindow($h)
+    [void][DB.Keys]::AttachThreadInput($me, $ft, $false)
+    Start-Sleep -Milliseconds 300
+  }
+  if (-not (Front-Is $names)) { [DB.Keys]::SwitchToThisWindow($h, $true); Start-Sleep -Milliseconds 400 }
+}
+  return (Front-Is $names)
+}
 function Tab-Do($what) {
   $map = @{ 'close' = @(0x11, 0x57); 'new' = @(0x11, 0x54); 'reopen' = @(0x11, 0x10, 0x54); 'next' = @(0x11, 0x09); 'previous' = @(0x11, 0x10, 0x09) }
   $w = ($what + '').Trim().ToLower() -replace '^prev$', 'previous' -replace '^open$', 'new' -replace 'restore', 'reopen'
@@ -100,24 +121,7 @@ function Tab-Do($what) {
   $names = @('chrome', 'msedge', 'firefox', 'brave', 'opera')
   $br = Get-Process -Name $names -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
   if (-not $br) { return 'no browser window is open' }
-  if (-not (Front-Is $names)) {
-    $h = $br.MainWindowHandle
-    if ([DB.Keys]::IsIconic($h)) { [void][DB.Keys]::ShowWindow($h, 9) }   # 9 = restore from minimised
-    # Windows only lets the app you last used take the front, so tap Alt first (the usual trick), then ask
-    [DB.Keys]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [DB.Keys]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
-    [void][DB.Keys]::SetForegroundWindow($h)
-    Start-Sleep -Milliseconds 300
-    if (-not (Front-Is $names)) { [void](New-Object -ComObject WScript.Shell).AppActivate($br.Id); Start-Sleep -Milliseconds 300 }
-    if (-not (Front-Is $names)) {
-      # borrow the current front window's input queue for a moment, which Windows allows to hand over the front
-      $fp = [uint32]0; $ft = [DB.Keys]::GetWindowThreadProcessId([DB.Keys]::GetForegroundWindow(), [ref]$fp); $me = [DB.Keys]::GetCurrentThreadId()
-      [void][DB.Keys]::AttachThreadInput($me, $ft, $true)
-      [void][DB.Keys]::BringWindowToTop($h); [void][DB.Keys]::SetForegroundWindow($h)
-      [void][DB.Keys]::AttachThreadInput($me, $ft, $false)
-      Start-Sleep -Milliseconds 300
-    }
-    if (-not (Front-Is $names)) { [DB.Keys]::SwitchToThisWindow($h, $true); Start-Sleep -Milliseconds 400 }
-  }
+  [void](Focus-Win $br $names)
   # only press keys if a browser is really in front, so nothing else gets closed by accident
   if (-not (Front-Is $names)) { return "couldn't bring $($br.ProcessName) to the front, so I didn't press anything" }
   Combo ([byte[]]$map[$w])
@@ -298,6 +302,26 @@ function Run($a, $arg, $n, $confirmed) {
       return ($(if ($ok) { 'opened VS Code, GitHub and Claude' } else { 'opened GitHub and Claude (VS Code not found)' }))
     }
     'browser_tab' { return (Tab-Do $arg) }
+    'claude_paste' {
+      # Copies Lila's request to the clipboard, brings the Claude desktop app to the front and pastes it (Ctrl+V).
+      # It does NOT press Enter: you read it and send it yourself.
+      $t = ($arg + '').Trim(); if (-not $t) { return 'nothing to paste' }
+      Set-Clipboard -Value $t
+      $names = @('claude')
+      $w = Get-Process -Name $names -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+      if (-not $w) {
+        $f = Find-StartApp 'claude'
+        if (-not $f) { Start-Process ('https://claude.ai/new?q=' + [uri]::EscapeDataString($t)); return 'the Claude desktop app is not installed, so I opened Claude in the browser with the request filled in (not sent yet)' }
+        Start-Process $f.target
+        for ($i = 0; $i -lt 30 -and -not $w; $i++) { Start-Sleep -Milliseconds 500; $w = Get-Process -Name $names -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
+        Start-Sleep -Seconds 3
+      }
+      if (-not $w) { return 'opened the Claude app, but its window did not show up in time. The request is copied: click the message box and press Ctrl+V' }
+      if (-not (Focus-Win $w $names)) { return "couldn't bring Claude to the front, so I didn't paste. The request is copied: click Claude's message box and press Ctrl+V" }
+      Start-Sleep -Milliseconds 500
+      Combo ([byte[]]@(0x11, 0x56))
+      return 'pasted the request into the Claude app (not sent: check it went into a new chat, then press Enter)'
+    }
     'media_list' { return (Media-Do 'list' '') }
     'media_play' { return (Media-Do 'play' $arg) }
     'media_pause' { return (Media-Do 'pause' $arg) }

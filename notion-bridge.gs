@@ -23,6 +23,8 @@ function doPost(e) {
       case 'search': return out(search(String(req.query || '')));
       case 'read': return out(read(String(req.id || '')));
       case 'append': return out(append(String(req.text || ''), req.kind, req.id));
+      case 'claude_list': return out(claudeList());
+      case 'delete_blocks': return out(deleteBlocks(req.ids || []));
     }
     return out({ error: 'unknown action' });
   } catch (err) {
@@ -117,6 +119,34 @@ function append(text, kind, id) {
   else block = { object: 'block', type: 'paragraph', paragraph: { rich_text: [{ type: 'text', text: { content: stamp + (kind ? ' (' + kind + ')' : '') + ': ' }, annotations: { bold: true } }].concat(rich) } };
   api('patch', 'blocks/' + target + '/children', { children: [block] });
   return { ok: true };
+}
+
+// Lila's requests for Claude on the Buddy page, so she can tidy away the ones that are done.
+function claudeList() {
+  const page = cleanId(P.getProperty('BUDDY_PAGE') || '');
+  if (!page) throw new Error('BUDDY_PAGE is not set');
+  const items = []; let cursor;
+  do {
+    const j = api('get', 'blocks/' + page + '/children?page_size=100' + (cursor ? '&start_cursor=' + cursor : ''));
+    (j.results || []).forEach(b => { const t = textOf(b); if (/\((done )?for Claude\)/.test(t)) items.push({ id: b.id, created: b.created_time, text: t.slice(0, 1500) }); });
+    cursor = j.has_more ? j.next_cursor : null;
+  } while (cursor && items.length < 300);
+  return { items: items };
+}
+// Safety: only removes blocks that sit directly on the Buddy page AND are marked "(for Claude)" or "(done for Claude)".
+// Removed blocks go to Notion's trash for the page (undo / page history), nothing else is touched.
+function deleteBlocks(ids) {
+  const page = cleanId(P.getProperty('BUDDY_PAGE') || '');
+  let removed = 0, skipped = 0;
+  ids.slice(0, 50).forEach(id => {
+    try {
+      const b = api('get', 'blocks/' + cleanId(id));
+      const parent = b.parent && cleanId(b.parent.page_id || '');
+      if (parent !== page || !/\((done )?for Claude\)/.test(textOf(b))) { skipped++; return; }
+      api('delete', 'blocks/' + cleanId(id)); removed++;
+    } catch (e) { skipped++; }
+  });
+  return { ok: true, removed: removed, skipped: skipped };
 }
 
 function cleanId(s) {
