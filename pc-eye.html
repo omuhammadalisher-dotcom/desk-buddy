@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lila's PC eye</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#16131f;color:#f3eefc;max-width:640px;margin:0 auto;padding:24px;line-height:1.5}
+h1{font-size:1.5em;margin:.2em 0}button{font:inherit;padding:.6em 1.1em;border-radius:12px;border:0;background:#ff7fb6;color:#16131f;font-weight:700;cursor:pointer}
+button.ghost{background:#2c2640;color:#f3eefc}input{font:inherit;padding:.5em;border-radius:10px;border:1px solid #4a4166;background:#211c30;color:#fff;width:12em;letter-spacing:.1em}
+.card{background:#211c30;border-radius:16px;padding:16px;margin:14px 0}#state{font-weight:700}#log img{max-width:160px;border-radius:8px;display:block;margin:4px 0}
+small{opacity:.75}#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .4s}
+</style></head><body>
+<div id="flash"></div>
+<h1>👀 Lila's PC eye</h1>
+<p>Keep this tab open on your PC. When you ask Lila to look at your screen, she takes <b>one</b> picture of the screen you share here. Nothing is captured unless she asks, and every picture shows up in the list below.</p>
+<div class="card">
+  <p>1. Pairing code (the same 12 letters as Jarvis): <input id="code" maxlength="14" autocomplete="off"></p>
+  <p>2. <button id="share">Share my screen with Lila</button> <button id="stop" class="ghost" hidden>Stop sharing</button></p>
+  <p>Status: <span id="state">not sharing</span></p>
+  <small>Your browser shows a "sharing" bar the whole time. Pictures are encrypted with your pairing code, passed through ntfy.sh (a free relay that deletes them after a few hours) to your phone, and then sent to Google Gemini so Lila can understand them. On Gemini's free plan Google may keep them to improve its products, so stop sharing before showing anything private.</small>
+</div>
+<div class="card"><b>Pictures Lila took</b><div id="log"><small>None yet.</small></div></div>
+<script>
+const $=s=>document.querySelector(s),enc=new TextEncoder();
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+let stream=null,es=null,video=null,seen=new Set();
+$('#code').value=localStorage.getItem('pcEyeCode')||'';
+const code=()=>($('#code').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+$('#code').onchange=()=>{localStorage.setItem('pcEyeCode',code());listen()};
+function state(t){$('#state').textContent=t}
+$('#share').onclick=async()=>{
+  if(code().length!==12){state('type the 12-letter pairing code first');return}
+  try{stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:1},audio:false})}catch(e){state('not sharing ('+e.message+')');return}
+  video=document.createElement('video');video.muted=true;video.srcObject=stream;await video.play();
+  stream.getVideoTracks()[0].onended=stopShare;$('#share').hidden=true;$('#stop').hidden=false;state('sharing: Lila can look when you ask her');listen();
+};
+$('#stop').onclick=stopShare;
+function stopShare(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video=null;$('#share').hidden=false;$('#stop').hidden=true;state('not sharing')}
+async function keys(){
+  const c=code();const topic='deskbuddy-'+hex(await crypto.subtle.digest('SHA-256',enc.encode(c))).slice(0,24);
+  const hk=await crypto.subtle.importKey('raw',enc.encode(c),{name:'HMAC',hash:'SHA-256'},false,['verify','sign']);
+  const ak=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',enc.encode(c+'|pc-eye')),'AES-GCM',false,['encrypt']);
+  return {topic,hk,ak};
+}
+async function listen(){
+  if(code().length!==12)return;if(es)es.close();const k=await keys();
+  es=new EventSource(`https://ntfy.sh/${k.topic}-s/sse`);
+  es.onmessage=async e=>{try{const ev=JSON.parse(e.data);if(ev.event&&ev.event!=='message')return;const m=JSON.parse(ev.message);
+    if(m.a!=='screen'||seen.has(m.id)||Math.abs(Date.now()-m.t)>60e3)return;seen.add(m.id);
+    const ok=await crypto.subtle.verify('HMAC',k.hk,hexToBuf(m.sig),enc.encode(`${m.id}|screen|${m.t}`));if(!ok)return;
+    await snap(k,m.id)}catch(err){console.log(err)}};
+}
+function hexToBuf(h){const a=new Uint8Array(h.length/2);for(let i=0;i<a.length;i++)a[i]=parseInt(h.substr(i*2,2),16);return a}
+async function reply(k,o){await fetch(`https://ntfy.sh/${k.topic}-r`,{method:'POST',body:JSON.stringify(o)})}
+async function snap(k,id){
+  if(!video||!stream){await reply(k,{id,ok:false,msg:'the screen is not being shared: click "Share my screen with Lila" on the PC eye tab'});return}
+  const w=Math.min(1280,video.videoWidth),h=Math.round(video.videoHeight*w/video.videoWidth),cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  cv.getContext('2d').drawImage(video,0,0,w,h);
+  const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.7)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k.ak,await blob.arrayBuffer());
+  const body=new Uint8Array(12+ct.byteLength);body.set(iv);body.set(new Uint8Array(ct),12);
+  const r=await fetch(`https://ntfy.sh/${k.topic}-r`,{method:'PUT',body,headers:{'X-Filename':'s.bin','X-Message':JSON.stringify({id,ok:true,msg:'screen picture sent',img:1})}});
+  if(!r.ok){await reply(k,{id,ok:false,msg:'could not send the picture ('+r.status+')'});return}
+  $('#flash').style.opacity=.7;setTimeout(()=>$('#flash').style.opacity=0,150);
+  const li=document.createElement('div');li.innerHTML=`<small>${new Date().toLocaleTimeString()}: Lila looked</small>`;const im=new Image();im.src=cv.toDataURL('image/jpeg',.4);li.appendChild(im);
+  if($('#log small')&&$('#log').children.length===1&&!$('#log img'))$('#log').innerHTML='';$('#log').prepend(li);while($('#log').children.length>5)$('#log').lastChild.remove();
+}
+listen();
+</script></body></html>
