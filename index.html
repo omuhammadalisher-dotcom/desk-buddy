@@ -222,9 +222,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v67</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v68</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v67</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v68</small></h2>
   <h3>Lila's look</h3>
   <div class="row" id="look"></div>
   <div class="row"><button id="bLash">Lila eyes (little lashes)</button><button id="bChirp">Signature chirp</button></div>
@@ -284,7 +284,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <input id="jcode" autocomplete="off" autocapitalize="characters" placeholder="Pairing code shown on your PC (ABCD-EFGH-JKLM)">
   <div class="row"><button id="jtest">Test my PC</button></div>
   <input id="focusApps" autocomplete="off" placeholder="Focus mode closes: discord, whatsapp, telegram, steam...">
-  <p id="jstat">On your Windows PC, open PowerShell and paste the setup line from Claude. Then type the code it shows here.</p>
+  <p>Setup (and after every PC update): on the PC, open PowerShell and paste this line, then type the code it shows above.</p>
+  <div class="row"><input id="jline" readonly style="flex:1;min-width:0" value="irm https://raw.githubusercontent.com/omuhammadalisher-dotcom/desk-buddy/main/jarvis.ps1 | iex"><button id="jcopy">Copy</button></div>
+  <p id="jstat"></p>
   <h3>Notion</h3>
   <input id="nurl" autocomplete="off" placeholder="Paste your Notion bridge web app URL">
   <div class="row"><input id="nsec" readonly style="flex:1;min-width:0"><button id="ncopy">Copy secret</button></div>
@@ -309,7 +311,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v67';
+const VER='v68';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -2006,6 +2008,7 @@ setInterval(()=>{if($('#set').classList.contains('open')){renderRhythm();$('#pst
 $('#pStart').onclick=()=>{pomoStart({});closeSet();setTimeout(()=>pomoSay('they just started a focus session from settings: round 1 of 4, 25 minutes. Cheer them into it in one short line.',["Focus time! Let's go!"]),400)};$('#pStop').onclick=()=>{pomoStop();$('#pstat').textContent=pomoStatus()};
 $('#focusApps').onchange=e=>{S.focusApps=e.target.value.trim()||FOCUS_DEF;save();e.target.value=S.focusApps};
 $('#jcode').onchange=e=>{S.jcode=e.target.value.trim().toUpperCase();save();$('#jtest').click()};
+$('#jcopy').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText($('#jline').value).then(()=>{$('#jcopy').textContent='Copied'},()=>{$('#jline').select()})};
 $('#jtest').onclick=async()=>{$('#jstat').textContent='Calling your PC...';const r=await jarvis('ping');$('#jstat').textContent=r.ok&&!r.unknown?'Connected: PC is '+r.msg+'. Try saying "open VS Code".':r.unknown?'No answer from your PC. Is it on, with the Jarvis window open?':r.msg};
 $('#bAmb').onclick=()=>{S.ambient=S.ambient===false;save();apply()};
 $('#bClock').onclick=()=>{S.clock=!S.clock;save();apply()};
