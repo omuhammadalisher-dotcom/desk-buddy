@@ -251,9 +251,9 @@ body.nopet #pet,body.nopet #petcard{display:none}
   <div id="clock"></div>
   <div id="zz">z</div>
 </div>
-<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v65</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
+<div id="gate"><b>Tap to wake me up</b><small style="opacity:.4">v66</small><span>Just talk to me, I'm listening. Double tap to tickle me. Hold for settings.</span></div>
 <div id="set" role="dialog" aria-label="Settings">
-  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v65</small></h2>
+  <h2>Buddy settings <small style="opacity:.5;font-weight:400">v66</small></h2>
   <h3>Lila's look</h3>
   <div class="row" id="look"></div>
   <div class="row"><button id="bLash">Lila eyes (little lashes)</button><button id="bChirp">Signature chirp</button></div>
@@ -333,7 +333,9 @@ body.nopet #pet,body.nopet #petcard{display:none}
   <div class="row"><button id="bPet">Show my pet</button><button id="bPetPush">Pet alerts on my watch</button><button id="pTest">Send a test alert</button></div>
   <label>Pet's name <input id="petname" maxlength="16" autocomplete="off"></label>
   <p>Tap the pet in the corner to feed, play, clean and put it to bed, or just ask me. It gets hungry and bored even while this app is closed, and sleeps during your quiet hours.</p>
-  <p>Watch alerts: 1) install the free <b>ntfy</b> app on the phone your watch is paired with. 2) Tap <a id="psub" style="color:var(--eye)">Add to ntfy</a>, or in ntfy tap + and type the topic below (server ntfy.sh). 3) In your watch's app, allow notifications from ntfy. 4) Turn on "Pet alerts on my watch" and send a test. Only the pet's name and its need go through ntfy.sh, on a secret topic.</p>
+  <p>Watch alerts by email (works with Wearfit Pro, since it passes Gmail to the watch): set up the free Pip mailer script in your Google account (steps are at the top of pip-mailer.gs in the repo), paste its link here, turn on "Pet alerts on my watch" and send a test. Emails go from you to you; only the pet's name, its need and when go to your script.</p>
+  <input id="pmail" autocomplete="off" placeholder="Pip email link (your Google Apps Script web app URL)">
+  <p>Or, if your watch app passes ntfy along: 1) install the free <b>ntfy</b> app on the phone your watch is paired with. 2) Tap <a id="psub" style="color:var(--eye)">Add to ntfy</a>, or in ntfy tap + and type the topic below (server ntfy.sh). 3) In your watch's app, allow notifications from ntfy. 4) Turn on "Pet alerts on my watch" and send a test. Only the pet's name and its need go through ntfy.sh, on a secret topic.</p>
   <div class="row"><input id="ptopic" readonly style="flex:1;min-width:0"><button id="pcopy">Copy topic</button></div>
   <p id="petstat"></p>
   <h3>My second brain (stored only on this phone)</h3>
@@ -345,7 +347,7 @@ body.nopet #pet,body.nopet #petcard{display:none}
 </div>
 <script>
 {
-const VER='v65';
+const VER='v66';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -1010,8 +1012,19 @@ function petForecast(){
 }
 let petPushT=null,petPushedAt=0;
 function petPushSoon(){clearTimeout(petPushT);petPushT=setTimeout(petPush,4000)}
+const petMailReq=o=>fetch(S.petMail,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({secret:S.nsec},o)),keepalive:true}).then(r=>r.json()).then(j=>{if(j.error)throw new Error(j.error);return j});
 async function petPush(){
-  if(!S.petPush||!S.petTopic)return;
+  if(!S.petPush)return;
+  if(S.petMail){
+    petPushedAt=Date.now();const f=petForecast();
+    try{
+      if(!f){await petMailReq({action:'set',at:0});S.petNext='';save();log('pet: no email needed')}
+      else{const msg=`${PET.name} ${PET_MSG[f.need]}`;await petMailReq({action:'set',at:f.t,title:`${PET.name} ${PET_SHORT[f.need]} ${PET_ICON[f.need]}`,msg});
+        S.petNext=new Date(f.t).toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'})+' (email, within 10 min): '+msg;save();log('pet: email set for',S.petNext)}
+    }catch(e){log('pet: email failed',e.message);S.petNext='Could not reach your Pip email script ('+e.message+')';save()}
+    renderPet();return;
+  }
+  if(!S.petTopic)return;
   petPushedAt=Date.now();
   const f=petForecast(),base=`https://ntfy.sh/${S.petTopic}/pet`;
   try{
@@ -1025,6 +1038,7 @@ async function petPush(){
   renderPet();
 }
 async function petTest(){
+  if(S.petMail){$('#petstat').textContent='Sending a test email...';try{await petMailReq({action:'test',title:`Hi from ${PET.name}! 👋`,msg:'If your watch buzzed, Pip alerts work.'});$('#petstat').textContent='Test email sent. Your watch should buzz within a minute.'}catch(e){$('#petstat').textContent='Problem: '+e.message}return}
   if(!S.petTopic)return;
   try{const r=await fetch(`https://ntfy.sh/${S.petTopic}?`+new URLSearchParams({title:PET.name,priority:'4'}),{method:'POST',body:`Hi from ${PET.name}! 👋 If your watch buzzed, pet alerts work.`});$('#petstat').textContent=r.ok?'Test sent. Your phone (and watch) should buzz in a few seconds.':'ntfy said '+r.status}
   catch(e){$('#petstat').textContent='Could not reach ntfy.sh: '+e.message}
@@ -1032,7 +1046,7 @@ async function petTest(){
 function renderPet(){
   if(!$('#bPet'))return;
   $('#bPet').classList.toggle('on',S.pet!==false);$('#bPetPush').classList.toggle('on',!!S.petPush);
-  $('#petname').value=PET.name;$('#ptopic').value=S.petTopic||'';
+  $('#petname').value=PET.name;$('#ptopic').value=S.petTopic||'';$('#pmail').value=S.petMail||'';
   $('#psub').href=`ntfy://ntfy.sh/${S.petTopic}`;
   $('#petstat').textContent=S.petPush?(S.petNext?'Next watch alert: '+S.petNext:'No alert scheduled yet.'):'Watch alerts are off.';
 }
@@ -2144,8 +2158,9 @@ $('#claudecard').addEventListener('pointerdown',e=>e.stopPropagation());
 $('#pet').addEventListener('click',()=>{const c=$('#petcard');if(c.classList.toggle('on'))petCard();chirp&&chirp(1)});
 $('#petcard').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;const a=b.dataset.p;if(a==='x'){$('#petcard').classList.remove('on');return}const r=petDo(a);petCard();const m=$('#petcard .pmsg');if(m)m.textContent=r;log('pet:',r)});
 $('#bPet').onclick=()=>{S.pet=S.pet===false;save();petDraw();renderPet()};
-$('#bPetPush').onclick=()=>{S.petPush=!S.petPush;save();if(S.petPush)petPush();else{fetch(`https://ntfy.sh/${S.petTopic}/pet/delete`).catch(()=>{});S.petNext='';save()}renderPet()};
+$('#bPetPush').onclick=()=>{S.petPush=!S.petPush;save();if(S.petPush)petPush();else{if(S.petMail)petMailReq({action:'set',at:0}).catch(()=>{});else fetch(`https://ntfy.sh/${S.petTopic}/pet/delete`).catch(()=>{});S.petNext='';save()}renderPet()};
 $('#pTest').onclick=petTest;
+$('#pmail').onchange=e=>{S.petMail=e.target.value.trim();save();if(S.petMail&&!S.petPush){S.petPush=true;save()}petPush();renderPet()};
 $('#pcopy').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(S.petTopic);$('#petstat').textContent='Topic copied.'};
 $('#petname').onchange=e=>{petDo('rename',e.target.value);renderPet()};
 $('#claudecard').onclick=e=>{e.stopPropagation();const c=$('#claudecard');window.open(c.dataset.url,'_blank');c.classList.remove('on')};

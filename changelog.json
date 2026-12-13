@@ -184,5 +184,12 @@
   "resolves": [
    "tamagotchi|virtual pet|\\bpet\\b[\\s\\S]*watch"
   ]
+ },
+ {
+  "v": "v66",
+  "new": [
+   "Pip can email you when it needs you, so your watch buzzes through Gmail, even while I'm closed"
+  ],
+  "resolves": []
  }
 ]
