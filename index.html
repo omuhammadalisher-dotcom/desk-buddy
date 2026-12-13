@@ -311,7 +311,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </div>
 <script>
 {
-const VER='v68';
+const VER='v69';
 const $=s=>document.querySelector(s), B=document.body, eyes=$('#head');
 const COLS=['#38f2ff','#7dff6b','#ffd23f','#ff5fa2','#ff7a2f','#ffffff'];
 const THEMES=[['Classic','#38f2ff','#ff7eb6'],['Bubblegum','#ff8fcf','#ff5fa2'],['Mint','#7dffc4','#ff9ec7'],['Sunset','#ffb347','#ff6b6b'],['Lavender','#b9a4ff','#ff9be1'],['Snow','#f4f7ff','#ffb3c8'],['Night red','#ff4d4d','#7a1f1f']];
@@ -684,13 +684,22 @@ const TABRX=[[/\b(reopen|re-open|restore|bring back)\b.{0,20}\btabs?\b|\btab bac
 const PCRX=[[/\b(set|turn|put|change)\b.{0,25}\bvolume\b.{0,15}?\b(to|at)\s*(\d{1,3})\s*(%|percent)?/i,'set_volume',m=>String(Math.min(100,+m[3]))],[/\bvolume\b.{0,6}\b(to|at)\s*(\d{1,3})\s*(%|percent)?/i,'set_volume',m=>String(Math.min(100,+m[2]))],
   [/\block (my |the )?(pc|computer|laptop|windows)\b/i,'lock',()=>'']];
 function tabFast(me){
-  if(!S.jcode)return false;const h=me.heard||'';
+  if(!S.jcode||stranger)return false;const h=me.heard||'';
   for(const [rx,w] of TABRX)if(rx.test(h)){if(lastTab&&lastTab.what===w&&Date.now()-lastTab.at<4000)return true;
     log('jarvis: heard tab command',w);lastTab={a:'browser_tab',what:w,at:Date.now(),p:jarvis('browser_tab',w)};return true}
   for(const [rx,a,f] of PCRX){const m=h.match(rx);if(m){if(lastTab&&lastTab.a===a&&Date.now()-lastTab.at<4000)return true;
     const arg=f(m);log('jarvis: heard',a,arg);lastTab={a,what:arg,at:Date.now(),p:jarvis(a,arg)};return true}}
   return false;
 }
+/* Safety: risky PC actions (sleep, shut down, restart, closing apps) only go through when the user really said yes
+   out loud (or typed it) in the last 90 seconds. The AI's own "confirmed" flag isn't enough on its own, because text
+   from a web page, a Notion page or the camera could trick the AI into setting it. */
+const YESRX=/\b(yes|yeah|yep|yup|yea|sure|ok|okay|do it|go ahead|go for it|confirm(ed)?|please do|absolutely|of course|alright|all right)\b/i;
+const NORX=/\b(no|nope|don'?t|do not|stop|cancel|wait|never ?mind)\b/i;
+let yesAt=0;
+function noteYes(t){t=String(t||'');if(NORX.test(t.slice(-40)))yesAt=0;else if(YESRX.test(t.slice(-40)))yesAt=Date.now()}
+const RISKY=/^(sleep|shutdown|restart|close_apps)$/;
+const saidYes=()=>Date.now()-yesAt<90e3;
 const FOCUS_DEF='discord, whatsapp, telegram, steam, instagram, tiktok, netflix';
 const JACTIONS=['claude_paste','set_volume','media_list','media_play','media_pause','browser_tab','youtube_play','close_apps','recent_projects','open_project','ping','open_app','open_url','search','youtube','coding_setup','play_pause','next_track','previous_track','volume_up','volume_down','mute','show_desktop','lock','sleep','shutdown','restart','cancel_shutdown','activity'];
 async function jarvis(a,arg,n,c){
@@ -1575,13 +1584,13 @@ async function onLiveReady(me){
 }
 let lastLat=0;
 function liveStat(t){const el=$('#livestat');if(el)el.textContent='Live talk: '+t}
-function liveText(t){if(lv)lv.userAt=Date.now();if(!/^\(Automatic/.test(t))lv.heard+=t+' ';liveSend({realtimeInput:{text:t}})}
+function liveText(t){if(lv)lv.userAt=Date.now();if(!/^\(Automatic/.test(t)){lv.heard+=t+' ';R.heardAt=Date.now();noteYes(t)}liveSend({realtimeInput:{text:t}})}
 function liveSend(o){try{lv&&lv.ws&&lv.ws.readyState===1&&lv.ws.send(JSON.stringify(o))}catch(e){}}
 let liveTurnStart=0;
 function onLiveContent(me,c){
   me.activity=Date.now();last=Date.now();
   if(c.interrupted){stopTalking();log('live: you interrupted')}
-  if(c.inputTranscription&&c.inputTranscription.text){me.userAt=Date.now();R.heardAt=Date.now();me.heard+=c.inputTranscription.text;
+  if(c.inputTranscription&&c.inputTranscription.text){me.userAt=Date.now();R.heardAt=Date.now();me.heard+=c.inputTranscription.text;noteYes(me.heard);
     if(tabFast(me))me.heard='';
     if(!dance&&/\b(let'?s dance|dance (with me|mode)|start dancing|vibe with me)\b/i.test(me.heard)){me.heard='';setTimeout(()=>{if(!dance)startDance()},1800)}youSay(me.heard.trim());if(mood!=='listening'&&!(ac&&ac.currentTime<playEnd))setMood('listening')}
   if(c.outputTranscription&&c.outputTranscription.text){me.said+=c.outputTranscription.text}
@@ -1636,7 +1645,7 @@ async function onLiveTools(me,tc){
       else if(f.name==='forget_my_face'){if(stranger)result='Not allowed right now: you do not recognise this person as the owner.';else{localStorage.removeItem('buddyFace');who.known=null;stranger=false;result='Deleted the saved face.'}}
       else if(f.name==='get_time')result=nowText();
       else if(f.name==='rhythm')result=rhythmTool(a);
-      else if(f.name==='look_at_pc_screen'){working(true);try{result=await pcEye(a.question)}finally{working(false)}}
+      else if(f.name==='look_at_pc_screen'){/* privacy: only peek at the PC screen right after they spoke, never on Lila's own initiative */if(Date.now()-Math.max(R.heardAt||0,me.userAt||0)>60e3)result='Not done: only look at their PC screen right after they ask you to. Ask them first.';else{working(true);try{result=await pcEye(a.question)}finally{working(false)}}}
       else if(f.name==='paste_to_claude'){const L=MEM.claude||[];if(!L.length)result='There are no saved requests for Claude.';else{const i=a.words?fuzzy(L,a.words,x=>x.t):L.length-1;if(i<0)result='No saved request matches that.';else{working(true);try{const r=await jarvis('claude_paste',L[i].t.slice(0,3000));result=(r.unknown?'Not confirmed yet: ':r.ok?'PC says: ':'Problem: ')+r.msg+(/unknown action/.test(r.msg)?' (Their PC helper is an older version: tell them to run the Jarvis setup line on the PC again.)':'')}finally{working(false)}}}}
       else if(f.name==='notion_tidy'){working(true);try{result=await notionTidy(true)}finally{working(false)}}
       else if(f.name==='save_for_claude')memTag('claude',a.request||'');
@@ -1650,12 +1659,12 @@ async function onLiveTools(me,tc){
         if(!L.length)result='There are no saved requests for Claude yet.';
         else{const i=a.words?fuzzy(L,a.words,x=>x.t):-1;const it=L[i>=0?i:L.length-1];showClaudeCard(it.t);result=`Showing the card on screen now for: "${it.t}". Tell them to tap it to open Claude with the request ready. It is also listed in settings under My second brain, For Claude${S.nurl?', and on their Notion Buddy page':''}.`}}
       else if(f.name==='dance'){result='Dance mode starts right after your short line. Keep it to a few words.';const w=setInterval(()=>{if(!(ac&&ac.currentTime<playEnd)){clearInterval(w);setTimeout(startDance,500)}},200)}
-      else if(f.name==='pc'){working(true);try{if(lastTab&&lastTab.a===a.action&&Date.now()-lastTab.at<15e3){const r=await lastTab.p;result=(r.ok?'Already done the moment they said it, PC says: ':'Tried the moment they said it: ')+r.msg}else{if(a.action==='youtube')lastYT=a.target||'';if(a.action==='youtube_play'&&!a.target)a.target=lastYT;const r=await jarvis(a.action,a.target,a.count,a.confirmed);result=(r.unknown?'Not confirmed yet: ':r.ok?'PC says: ':'Problem: ')+r.msg+(/unknown action/.test(r.msg)?' (Their PC helper is an older version: tell them to run the Jarvis setup line on the PC again, from settings under Jarvis, to get this.)':'')}}finally{working(false)}}
+      else if(f.name==='pc'){working(true);try{if(lastTab&&lastTab.a===a.action&&Date.now()-lastTab.at<15e3){const r=await lastTab.p;result=(r.ok?'Already done the moment they said it, PC says: ':'Tried the moment they said it: ')+r.msg}else{if(a.action==='youtube')lastYT=a.target||'';if(a.action==='youtube_play'&&!a.target)a.target=lastYT;if(a.confirmed&&RISKY.test(a.action||'')&&!saidYes()){result='Not done yet: I did not hear them say yes out loud. Ask them clearly now, and only call again with confirmed true after they answer yes.'}else{if(a.confirmed&&RISKY.test(a.action||''))yesAt=0;const r=await jarvis(a.action,a.target,a.count,a.confirmed);result=(r.unknown?'Not confirmed yet: ':r.ok?'PC says: ':'Problem: ')+r.msg+(/unknown action/.test(r.msg)?' (Their PC helper is an older version: tell them to run the Jarvis setup line on the PC again, from settings under Jarvis, to get this.)':'')}}}finally{working(false)}}
       else if(f.name==='set_my_name'){const nm=(a.name||'').trim().slice(0,20);if(nm){setBuddyName(nm);result=`Saved. Your name is now ${nm}. Say it happily.`}else result='No name given.'}
       else if(f.name==='focus_mode'){
         const apps=(S.focusApps||FOCUS_DEF).trim(),mins=Math.max(5,Math.min(240,+a.minutes||25));
-        if(!a.confirmed)result=`Before starting, ask them: close ${apps||'nothing'} on the PC${a.music?', play lo-fi':''} and focus for ${mins} minutes? Call again with confirmed true only after they say yes.`;
-        else{working(true);try{const out=[];
+        if(!a.confirmed||(apps&&!saidYes()))result=`Before starting, ask them: close ${apps||'nothing'} on the PC${a.music?', play lo-fi':''} and focus for ${mins} minutes? Call again with confirmed true only after they say yes.`;
+        else{yesAt=0;working(true);try{const out=[];
           if(apps){const r=await jarvis('close_apps',apps,null,true);out.push(r.ok?r.msg:'Problem closing apps: '+r.msg)}
           if(a.music){const r=await jarvis('open_url','https://www.youtube.com/watch?v=jfKfPfyJRdk');out.push(r.ok?'lo-fi playing':'could not start music')}
           pomoStart({focus_minutes:mins,rounds:1,camera:!!S.eyes});out.push(`focus timer set for ${mins} minutes, other nudges paused${S.eyes?', and you will notice if they leave the desk':''}`);

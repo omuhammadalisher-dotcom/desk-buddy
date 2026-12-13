@@ -221,5 +221,15 @@
    "the Jarvis PC setup line is now in settings under Jarvis, with a Copy button"
   ],
   "resolves": []
+ },
+ {
+  "v": "v69",
+  "new": [
+   "a real spoken yes before I shut down, restart or sleep your PC or close apps",
+   "safer shutdowns that never force-close unsaved work",
+   "only looking at your PC screen right after you ask"
+  ],
+  "resolves": [],
+  "at": "2026-12-13T03:00:00+00:00"
  }
 ]

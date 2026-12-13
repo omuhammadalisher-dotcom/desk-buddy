@@ -245,6 +245,19 @@ function Recent {
   }
   return , $found
 }
+# Shut down / restart after a 60 second warning box on the PC screen (press Cancel there to stop it).
+# Windows' own "shutdown /t 60" force-closes apps when the time is up, which would lose unsaved work, so instead we wait
+# here and then ask Windows normally (/t 0): any app with unsaved work gets to ask you first.
+function Power-Later($flag, $word) {
+  Get-Job -Name 'deskbuddy-power' -ErrorAction SilentlyContinue | Stop-Job -PassThru | Remove-Job -Force
+  Start-Job -Name 'deskbuddy-power' -ArgumentList $flag, $word {
+    param($f, $w)
+    $r = -1
+    try { $r = (New-Object -ComObject WScript.Shell).Popup("Desk Buddy: $w in 60 seconds.`n`nPress Cancel to stop it. Apps with unsaved work will still ask you first.", 60, 'Desk Buddy', 1 + 48) } catch { Start-Sleep 60 }
+    if ($r -ne 2) { shutdown.exe "/$f" /t 0 }
+  } | Out-Null
+  return "$word in 60 seconds (a box on the PC can cancel it, or say cancel shutdown). Unsaved work won't be force-closed."
+}
 function Run($a, $arg, $n, $confirmed) {
   switch ($a) {
     'ping'   { return "online ($env:COMPUTERNAME)" }
@@ -327,8 +340,8 @@ function Run($a, $arg, $n, $confirmed) {
     'show_desktop' { (New-Object -ComObject Shell.Application).ToggleDesktop(); return 'showing the desktop' }
     'lock' { Start-Process rundll32.exe 'user32.dll,LockWorkStation'; return 'locked the PC' }
     'sleep' { if (-not $confirmed) { return 'needs a yes first' }; Add-Type -AssemblyName System.Windows.Forms; Start-Job { Start-Sleep 3; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false) } | Out-Null; return 'going to sleep in 3 seconds' }
-    'shutdown' { if (-not $confirmed) { return 'needs a yes first' }; shutdown.exe /s /t 60 /c "Desk Buddy: shutting down in 60 seconds"; return 'shutting down in 60 seconds (say cancel shutdown to stop it)' }
-    'restart' { if (-not $confirmed) { return 'needs a yes first' }; shutdown.exe /r /t 60 /c "Desk Buddy: restarting in 60 seconds"; return 'restarting in 60 seconds (say cancel shutdown to stop it)' }
+    'shutdown' { if (-not $confirmed) { return 'needs a yes first' }; return (Power-Later 's' 'shutting down') }
+    'restart' { if (-not $confirmed) { return 'needs a yes first' }; return (Power-Later 'r' 'restarting') }
     'activity' { return (Activity) }
     'close_apps' { if (-not $confirmed) { return 'needs a yes first' }; return (Close-Apps $arg) }
     'recent_projects' {
@@ -343,7 +356,7 @@ function Run($a, $arg, $n, $confirmed) {
       foreach ($e in @("$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe", "$env:ProgramFiles\Microsoft VS Code\Code.exe")) { if (Test-Path $e) { Start-Process $e -ArgumentList ('"' + $hit + '"'); return "opened $(Split-Path $hit -Leaf) in VS Code" } }
       try { Start-Process 'code' -ArgumentList ('"' + $hit + '"') -ErrorAction Stop; return "opened $(Split-Path $hit -Leaf) in VS Code" } catch { return 'VS Code not found' }
     }
-    'cancel_shutdown' { shutdown.exe /a 2>$null; return 'cancelled' }
+    'cancel_shutdown' { Get-Job -Name 'deskbuddy-power' -ErrorAction SilentlyContinue | Stop-Job -PassThru | Remove-Job -Force; shutdown.exe /a 2>$null; return 'cancelled' }
     default { return "unknown action $a" }
   }
 }
