@@ -213,5 +213,13 @@
   "resolves": [
    "see (the|my) pc screen|smart home|paste .*claude|claude desktop"
   ]
+ },
+ {
+  "v": "v68",
+  "at": "2026-12-13T03:00:00+00:00",
+  "new": [
+   "the Jarvis PC setup line is now in settings under Jarvis, with a Copy button"
+  ],
+  "resolves": []
  }
 ]
