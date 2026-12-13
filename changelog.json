@@ -177,12 +177,10 @@
   "resolves": []
  },
  {
-  "v": "v65",
+  "v": "v66",
   "new": [
-   "a little virtual pet in the corner of my screen that you feed, play with, clean and put to bed, and that can buzz your watch when it needs you"
+   "back to just me: the pet Pip was removed (you dropped the watch idea)"
   ],
-  "resolves": [
-   "tamagotchi|virtual pet|\\bpet\\b[\\s\\S]*watch"
-  ]
+  "resolves": []
  }
 ]
