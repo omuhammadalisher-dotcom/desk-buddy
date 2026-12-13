@@ -1582,7 +1582,7 @@ async function onLiveReady(me){
 }
 let lastLat=0;
 function liveStat(t){const el=$('#livestat');if(el)el.textContent='Live talk: '+t}
-function liveText(t){if(lv)lv.userAt=Date.now();if(!/^\(Automatic/.test(t)){lv.heard+=t+' ';noteYes(t)}liveSend({realtimeInput:{text:t}})}
+function liveText(t){if(lv)lv.userAt=Date.now();if(!/^\(Automatic/.test(t)){lv.heard+=t+' ';R.heardAt=Date.now();noteYes(t)}liveSend({realtimeInput:{text:t}})}
 function liveSend(o){try{lv&&lv.ws&&lv.ws.readyState===1&&lv.ws.send(JSON.stringify(o))}catch(e){}}
 let liveTurnStart=0;
 function onLiveContent(me,c){
@@ -1643,7 +1643,7 @@ async function onLiveTools(me,tc){
       else if(f.name==='forget_my_face'){if(stranger)result='Not allowed right now: you do not recognise this person as the owner.';else{localStorage.removeItem('buddyFace');who.known=null;stranger=false;result='Deleted the saved face.'}}
       else if(f.name==='get_time')result=nowText();
       else if(f.name==='rhythm')result=rhythmTool(a);
-      else if(f.name==='look_at_pc_screen'){working(true);try{result=await pcEye(a.question)}finally{working(false)}}
+      else if(f.name==='look_at_pc_screen'){/* privacy: only peek at the PC screen right after they spoke, never on Lila's own initiative */if(Date.now()-Math.max(R.heardAt||0,me.userAt||0)>60e3)result='Not done: only look at their PC screen right after they ask you to. Ask them first.';else{working(true);try{result=await pcEye(a.question)}finally{working(false)}}}
       else if(f.name==='paste_to_claude'){const L=MEM.claude||[];if(!L.length)result='There are no saved requests for Claude.';else{const i=a.words?fuzzy(L,a.words,x=>x.t):L.length-1;if(i<0)result='No saved request matches that.';else{working(true);try{const r=await jarvis('claude_paste',L[i].t.slice(0,3000));result=(r.unknown?'Not confirmed yet: ':r.ok?'PC says: ':'Problem: ')+r.msg+(/unknown action/.test(r.msg)?' (Their PC helper is an older version: tell them to run the Jarvis setup line on the PC again.)':'')}finally{working(false)}}}}
       else if(f.name==='notion_tidy'){working(true);try{result=await notionTidy(true)}finally{working(false)}}
       else if(f.name==='save_for_claude')memTag('claude',a.request||'');
