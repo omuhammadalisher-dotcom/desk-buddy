@@ -175,14 +175,5 @@
    "moods and focus rounds also work if live talk is down and I'm using my backup brain"
   ],
   "resolves": []
- },
- {
-  "v": "v65",
-  "new": [
-   "a little virtual pet in the corner of my screen that you feed, play with, clean and put to bed, and that can buzz your watch when it needs you"
-  ],
-  "resolves": [
-   "tamagotchi|virtual pet|\\bpet\\b[\\s\\S]*watch"
-  ]
  }
 ]
